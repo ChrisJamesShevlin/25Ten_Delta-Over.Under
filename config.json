@@ -227,6 +227,37 @@
       ]
     },
     {
+      "key": "shape",
+      "label": "Team shapes",
+      "options": [
+        {
+          "key": "balanced",
+          "label": "Balanced / normal",
+          "mult": 1.0
+        },
+        {
+          "key": "both_attacking",
+          "label": "Both attacking, open, high lines",
+          "mult": 1.07
+        },
+        {
+          "key": "one_defensive",
+          "label": "One side defensive (low block), other attacking",
+          "mult": 0.97
+        },
+        {
+          "key": "both_defensive",
+          "label": "Both defensive / cagey",
+          "mult": 0.9
+        },
+        {
+          "key": "high_press",
+          "label": "One side pressing high, other playing out from the back",
+          "mult": 1.04
+        }
+      ]
+    },
+    {
       "key": "situation",
       "label": "Game situation",
       "options": [
