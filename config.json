@@ -469,7 +469,10 @@
   "use_market": true,
   "max_total_shift": 0.25,
   "thesis_weight": 0.5,
-  "min_thesis_pts": 2.0
+  "min_thesis_pts": 2.0,
+  "min_signals": 2,
+  "ratings_signal_threat": 2,
+  "_signals_note": "2026-12-12 (user): nothing is a bet by itself, it needs a combination. A bet needs at least min_signals of YOUR signals pointing to goals: tempo 3 = 1, team ratings with goal threat >= ratings_signal_threat = 1, each read with mult > 1 = 1. Flashscore stats and red cards move the price but never count (the market sees them). The +min_thesis_pts rule still applies on top."
  },
  "supported_states": [
   "0-0",

@@ -29,7 +29,7 @@ STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total sho
 STAT_FIELDS = [f"{k}_{side}" for k, _ in STATS for side in ("home", "away")]
 FIELDS = ["id", "logged_at", "auto", "mid", "league", "home", "away", "ht_score", "line", "minute", "tempo", "reads", *[k for k, _ in model.CONFIG["ratings"]["keys"]], "pre_o25", "pre_o25_source",
           "weather_suggested", *STAT_FIELDS,
-          "price", "lay", "bf_matched", "model_p", "fair", "min_price", "check_price", "verdict",
+          "price", "lay", "bf_matched", "model_p", "fair", "min_price", "check_price", "signals", "verdict",
           "bet", "stake", "bet_price", "order_status",
           "notes", "final_goals", "result"]
 LOG_LOCK = threading.Lock()
@@ -173,7 +173,7 @@ def _auto_log(mid, force=False):
            **{k: stats.get(k, "") for k in STAT_FIELDS},
            "price": o15.get("back") or "", "lay": o15.get("lay") or "", "bf_matched": o15.get("matched") or "",
            "model_p": f'{res["p"]:.4f}', "fair": f'{res["fair"]:.2f}', "min_price": f'{res["min_price"]:.2f}',
-           "check_price": f'{res["check_price"]:.2f}', "verdict": verdict,
+           "check_price": f'{res["check_price"]:.2f}', "signals": len(res["signals"]), "verdict": verdict,
            "bet": "yes" if (o.get("matched") or 0) > 0 else "no", "stake": o.get("matched") or "",
            "bet_price": o.get("avg_price") or "", "order_status": o.get("status", "")}
     with LOG_LOCK:
@@ -325,7 +325,7 @@ def calc():
     short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
              "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
     keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
-            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor")
+            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor", "signals")
     return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
@@ -564,6 +564,7 @@ async function liveCalc(){
   $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
     ' · fair O0.5 '+(1/v.p_over05).toFixed(2)+' · O2.5 '+(1/d[3]).toFixed(2)+(v.price?'<br>Edge at '+v.price.toFixed(2)+': '+v.edge_pp.toFixed(1)+' pts':'')+
     (wx?'<br>Weather: '+wx.town+' '+wx.temp_c+'°C, rain 3h '+wx.rain_3h_mm+'mm / 24h '+wx.rain_24h_mm+'mm, wind '+wx.wind_kmh+' km/h (gusts '+wx.gust_kmh+') → '+wx.suggest+' ('+wx.why+')':'')+
+    '<br>Your signals pointing to goals ('+(v.signals||[]).length+'): '+((v.signals||[]).join(', ')||'none')+
     '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(3)).join(', ')+
     ((v.stat_detail||[]).length?'<br>First-half stats (measured weights, change in log-odds): '+v.stat_detail.map(x=>x[0].replace(' (both)','')+' '+x[1]+' ('+(x[2]>=0?'+':'')+x[2].toFixed(3)+')').join(', '):'');
 }
