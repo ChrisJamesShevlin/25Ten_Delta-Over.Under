@@ -25,7 +25,7 @@ STAT_MAP = {                      # Flashscore label -> field stem; each gives <
     "Fouls": "fouls",
     "Errors leading to shot": "errors_to_shot",
     "Ball possession": "possession",
-    "Yellow cards": "bookings",
+    "Yellow cards": "yellow_cards",
     "Red cards": "red_cards",
 }
 
@@ -99,6 +99,10 @@ def _parse_stats(lines):
             if h is None or a is None:
                 continue
             out[stem + "_home"], out[stem + "_away"] = h, a
+    if out:   # Flashscore drops the card rows entirely until someone is booked: a loaded tab with no row means 0
+        for stem in ("yellow_cards", "red_cards"):
+            for side in ("_home", "_away"):
+                out.setdefault(stem + side, 0.0)
     return out
 
 

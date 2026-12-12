@@ -23,8 +23,8 @@ LOG = Path(__file__).parent / "reads_log.csv"
 # first-half stats, split by team: (stem, label); each stem has _home and _away fields
 STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total shots"), ("sot", "Shots on target"),
          ("big_chances", "Big chances"), ("box_touches", "Touches in opp. box"), ("corners", "Corners"),
-         ("possession", "Possession %"), ("fouls", "Fouls"), ("bookings", "Bookings"),
-         ("errors_to_shot", "Errors leading to shot"), ("red_cards", "Red cards")]
+         ("possession", "Possession %"), ("fouls", "Fouls"), ("errors_to_shot", "Errors leading to shot"),
+         ("yellow_cards", "Yellow cards"), ("red_cards", "Red cards")]
 STAT_FIELDS = [f"{k}_{side}" for k, _ in STATS for side in ("home", "away")]
 FIELDS = ["id", "logged_at", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25",
           *STAT_FIELDS,
