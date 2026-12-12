@@ -251,37 +251,6 @@
    ]
   },
   {
-   "key": "restart",
-   "label": "Restart (first minutes of 2nd half)",
-   "options": [
-    {
-     "key": "unset",
-     "label": "-",
-     "mult": 1.0
-    },
-    {
-     "key": "same",
-     "label": "Same as the first half",
-     "mult": 1.0
-    },
-    {
-     "key": "one_flying",
-     "label": "One side flying out of the traps",
-     "mult": 1.05
-    },
-    {
-     "key": "both_flying",
-     "label": "Both flying out, end to end",
-     "mult": 1.08
-    },
-    {
-     "key": "slow",
-     "label": "Both slow, still settling",
-     "mult": 0.93
-    }
-   ]
-  },
-  {
    "key": "body",
    "label": "Body language",
    "options": [
@@ -568,7 +537,7 @@
    ]
   ]
  },
- "_read_groups_note": "2026-12-12 rewrite (user): personal reads are MATCH READING only, things the in-play feed can't see. Dropped as already in the price: weather, pitch, atmosphere, defensive errors, fitness, injuries, referee, game situation, HT changes. Morale kept on the user's call. Confidence is logged only (mult 1.0), to test later whether high-confidence reads beat low ones. All multipliers are judgement, untested. Morale split into home/away mood (fired up x1.04 / neutral / flat x0.97 each), user's call 2026-12-12. Later 2026-12-12: every read starts blank ('-' = not assessed, logged as absent); 'stats flatter it' added; restart read added; signals counted once per theme. 'Second-half intent' removed (user: can't be judged at the break, the bet is already placed).",
+ "_read_groups_note": "2026-12-12 rewrite (user): personal reads are MATCH READING only, things the in-play feed can't see. Dropped as already in the price: weather, pitch, atmosphere, defensive errors, fitness, injuries, referee, game situation, HT changes. Morale kept on the user's call. Confidence is logged only (mult 1.0), to test later whether high-confidence reads beat low ones. All multipliers are judgement, untested. Morale split into home/away mood (fired up x1.04 / neutral / flat x0.97 each), user's call 2026-12-12. Later 2026-12-12: every read starts blank ('-' = not assessed, logged as absent); 'stats flatter it' added; restart read added; signals counted once per theme. 'Second-half intent' removed (user: can't be judged at the break, the bet is already placed). 'Restart' read removed too: the user bets AT half-time, so nothing from the 2nd half can be a read.",
  "themes": {
   "_note": "A bet needs signals from at least anchor.min_signals DIFFERENT themes: several inputs describing the same thing count once.",
   "map": {
@@ -582,8 +551,7 @@
    "body": "Mood",
    "morale_home": "Mood",
    "morale_away": "Mood",
-   "trend": "Trend",
-   "restart": "Restart"
+   "trend": "Trend"
   }
  }
 }
