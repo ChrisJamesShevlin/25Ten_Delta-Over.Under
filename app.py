@@ -27,7 +27,7 @@ STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total sho
          ("possession", "Possession %"), ("fouls", "Fouls"), ("errors_to_shot", "Errors leading to shot"),
          ("yellow_cards", "Yellow cards"), ("red_cards", "Red cards")]
 STAT_FIELDS = [f"{k}_{side}" for k, _ in STATS for side in ("home", "away")]
-FIELDS = ["id", "logged_at", "auto", "mid", "league", "home", "away", "ht_score", "line", "minute", "tempo", "reads", "pre_o25", "pre_o25_source",
+FIELDS = ["id", "logged_at", "auto", "mid", "league", "home", "away", "ht_score", "line", "minute", "tempo", "reads", *[k for k, _ in model.CONFIG["ratings"]["keys"]], "pre_o25", "pre_o25_source",
           "weather_suggested", *STAT_FIELDS,
           "price", "lay", "bf_matched", "model_p", "fair", "min_price", "check_price", "verdict",
           "bet", "stake", "bet_price", "order_status",
@@ -167,6 +167,7 @@ def _auto_log(mid, force=False):
     o = orders.ORDERS.get(mid) or {}
     row = {"auto": "yes", "mid": mid, "league": WATCH["league"], "home": st.get("home", ""), "away": st.get("away", ""),
            "ht_score": WATCH.get("ht_score") or "", "line": line, "minute": m2 or 0, "tempo": inp["tempo"], "reads": "|".join(inp["reads"]), "notes": inp.get("notes", ""),
+           **{k: "" for k, _ in model.CONFIG["ratings"]["keys"]}, **model.ratings_from_reads(inp["reads"]),
            "pre_o25": WATCH.get("pre_o25") or "", "pre_o25_source": WATCH.get("pre_o25_source", ""),
            "weather_suggested": (WATCH.get("weather") or {}).get("suggest", ""),
            **{k: stats.get(k, "") for k in STAT_FIELDS},
@@ -455,6 +456,11 @@ def form_html(f, res):
     for g in cfg["read_groups"]:
         if g["key"] != "weather":
             h.append(read_select(g))
+    h.append('</div><div class="sec">How they are playing <span class="muted">(1 poor - 5 excellent, blank = average)</span></div><div class="grid4">')
+    for k, lab in cfg["ratings"]["keys"]:
+        opts = '<option value="">-</option>' + "".join(
+            f'<option value="rating:{k}={n}" {"selected" if f"rating:{k}={n}" in chosen else ""}>{n}</option>' for n in range(1, 6))
+        h.append(f'<div><label>{lab}</label><select name="reads">{opts}</select></div>')
     h.append('</div></div>')
 
     h.append(f'<details class="card" {"" if watching else "open"}><summary>Match inputs and first-half stats'
@@ -587,7 +593,7 @@ def parse_form():
     if WATCH.get("mid") and data["mid"] == WATCH["mid"] and WATCH.get("ht_score"):
         data["ht_score"] = WATCH["ht_score"]
     data["ht_score"] = data["ht_score"] or "0-0"
-    data["reads"] = f.getlist("reads")
+    data["reads"] = [r for r in f.getlist("reads") if r]
     data["red_cards_total"] = (num(data["red_cards_home"]) or 0) + (num(data["red_cards_away"]) or 0)
     data["stats"] = {k: num(data[k]) for k in STAT_FIELDS}
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
@@ -616,6 +622,7 @@ def index():
             "league": data["league"], "home": data["home"], "away": data["away"],
             "ht_score": data["ht_score"], "line": res["line"],
             "minute": data["minute"], "tempo": data["tempo"], "reads": "|".join(data["reads"]), "pre_o25": data["pre_o25"],
+            **{k: "" for k, _ in model.CONFIG["ratings"]["keys"]}, **model.ratings_from_reads(data["reads"]),
             **{s: data[s] for s in STAT_FIELDS},
             "price": data["price"], "model_p": f'{res["p"]:.4f}', "fair": f'{res["fair"]:.2f}',
             "min_price": f'{res["min_price"]:.2f}', "check_price": f'{res["check_price"]:.2f}',

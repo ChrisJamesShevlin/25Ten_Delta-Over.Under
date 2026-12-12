@@ -495,5 +495,36 @@
   "1-1",
   "2-1",
   "3-0"
- ]
+ ],
+ "ratings": {
+  "_note": "JUDGEMENT, untested. Your live 1-5 ratings of how each team is playing (3 = average, blank = 3). Goal threat = (home attack - away defence) + (away attack - home defence), -8..+8. Midfield gap = |home midfield - away midfield| (one side controlling it = more chances for that side). Rate multiplier = exp(per_threat_point*threat + per_midfield_gap_point*gap): +4 threat ~ x1.11, the max +8 ~ x1.22 (tempo 3 is x1.15). Shares the read cap and the +/-6 pt thesis cap. Logged so it can be tested.",
+  "per_threat_point": 0.025,
+  "per_midfield_gap_point": 0.015,
+  "keys": [
+   [
+    "att_home",
+    "Attack (home)"
+   ],
+   [
+    "att_away",
+    "Attack (away)"
+   ],
+   [
+    "mid_home",
+    "Midfield (home)"
+   ],
+   [
+    "mid_away",
+    "Midfield (away)"
+   ],
+   [
+    "def_home",
+    "Defence (home)"
+   ],
+   [
+    "def_away",
+    "Defence (away)"
+   ]
+  ]
+ }
 }

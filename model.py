@@ -122,6 +122,21 @@ def _sigmoid(z):
     return 1 / (1 + math.exp(-z))
 
 
+def ratings_from_reads(reads):
+    """'rating:att_home=4' entries in the reads list -> {'att_home': 4}."""
+    out = {}
+    for r in reads or []:
+        if r.startswith("rating:") and "=" in r:
+            k, v = r[7:].split("=", 1)
+            try:
+                v = int(v)
+            except ValueError:
+                continue
+            if 1 <= v <= 5:
+                out[k] = v
+    return out
+
+
 def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None, lay=None, state="0-0"):
     """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
     tempo: 1-3; reads: list of "group:option" keys (see config read_groups); price: Over 1.5 price on offer;
@@ -149,6 +164,16 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         if m != 1.0:
             mult *= m
             applied.append((label, m))
+    rt = ratings_from_reads(reads)
+    if rt:
+        rc = CONFIG["ratings"]
+        g = lambda k: rt.get(k, 3)
+        threat = (g("att_home") - g("def_away")) + (g("att_away") - g("def_home"))
+        gap = abs(g("mid_home") - g("mid_away"))
+        m = math.exp(rc["per_threat_point"] * threat + rc["per_midfield_gap_point"] * gap)
+        if m != 1.0:
+            mult *= m
+            applied.append((f"Your ratings (goal threat {threat:+d}, midfield gap {gap})", m))
     if red_cards:
         m = CONFIG["auto_adjustments"]["red_card"]
         mult *= m
