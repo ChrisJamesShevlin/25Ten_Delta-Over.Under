@@ -1,8 +1,8 @@
 """Half-time 0-0 Over 1.5 model.
 
-Only the league base rates and the clock maths are measured. Every read
-adjustment in config.json is a PROVISIONAL guess until it is refitted from
-the user's own log (about 100 logged games).
+Measured: league base rates, the pre-match Over 2.5 fit, the first-half stat weights
+(fit_stats.py) and the clock maths. Every read adjustment in config.json is a
+PROVISIONAL guess until it is refitted from the user's own log.
 
 Method (plain Poisson; tested 2026-12-12 against zero-inflated Poisson on 4,240 HT 0-0
 games: ZIP found 0% extra zeros, Poisson fits each goal count within ~1 point): the league base rate P(2+ second-half goals | 0-0 at HT) is turned
@@ -54,20 +54,59 @@ def start_p2(league, pre_o25=None):
     return 1 / (1 + math.exp(-z)), f"pre-match Over 2.5 at {pre_o25:.2f}"
 
 
+def stat_features(stats):
+    """Live/form stats with _home/_away keys -> the model's stat features (None when not available)."""
+    if not stats:
+        return {}
+    g = lambda k: stats.get(k)
+    def tot(stem):
+        h, a = g(stem + "_home"), g(stem + "_away")
+        return None if h in (None, "") or a in (None, "") else float(h) + float(a)
+    def gap(stem):
+        h, a = g(stem + "_home"), g(stem + "_away")
+        return None if h in (None, "") or a in (None, "") else abs(float(h) - float(a))
+    return {"xg": tot("xg"), "shots": tot("shots"), "sot": tot("sot"), "corners": tot("corners"),
+            "box": tot("box_touches"), "bigch": tot("big_chances"), "fouls": tot("fouls"),
+            "poss_gap": gap("possession"), "xg_gap": gap("xg")}
+
+
+def stats_shift(stats):
+    """Logit shift from the first-half stats (measured weights in config first_half_stats), plus per-stat detail."""
+    cfg = CONFIG.get("first_half_stats", {}).get("weights", {})
+    feats = stat_features(stats)
+    total, detail = 0.0, []
+    for k, w in cfg.items():
+        v = feats.get(k)
+        if v is None:
+            continue
+        c = w["weight_per_sd"] * (v - w["mean"]) / w["sd"]
+        total += c
+        detail.append((w["label"], v, c))
+    return total, detail
+
+
 READ_OPTIONS = {f'{g["key"]}:{o["key"]}': (f'{g["label"]}: {o["label"]}', o["mult"])
                 for g in CONFIG["read_groups"] for o in g["options"]}
 
 
-def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0):
+def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None):
     """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
     tempo: 1-3; reads: list of "group:option" keys (see config read_groups); price: Over 1.5 price on offer;
     pre_o25: pre-match Over 2.5 price (optional)."""
     lg = CONFIG["leagues"][league]
     p2_start, start_source = start_p2(league, pre_o25)
+    # first-half stats: measured weights, applied to the starting chance (outside the read cap)
+    shift, stat_detail = stats_shift(stats)
+    applied = []
+    if stat_detail:
+        z = math.log(p2_start / (1 - p2_start)) + shift
+        p2_stats = 1 / (1 + math.exp(-z))
+        applied.append(("First-half stats (measured)", rate_from_p2(p2_stats) / rate_from_p2(p2_start)))
+        p2_start = p2_stats
     base_rate = rate_from_p2(p2_start)
 
     mult = CONFIG["tempo"][str(tempo)]["mult"]
-    applied = [(CONFIG["tempo"][str(tempo)]["label"], CONFIG["tempo"][str(tempo)]["mult"])]
+    applied.append((CONFIG["tempo"][str(tempo)]["label"], CONFIG["tempo"][str(tempo)]["mult"]))
     for k in reads:
         if k not in READ_OPTIONS:
             continue
@@ -103,6 +142,7 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         "dist": [math.exp(-rate), rate * math.exp(-rate), rate ** 2 / 2 * math.exp(-rate),
                  1 - math.exp(-rate) * (1 + rate + rate ** 2 / 2)],   # P(0), P(1), P(2), P(3+)
         "applied": applied,
+        "stat_detail": [(lab, round(v, 2), round(c, 4)) for lab, v, c in stat_detail],
         "price": price,
     }
 

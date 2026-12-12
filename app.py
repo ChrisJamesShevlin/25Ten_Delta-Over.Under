@@ -136,7 +136,7 @@ def _auto_log(mid, force=False):
     stats = st.get("stats") or {}
     red = (stats.get("red_cards_home") or 0) + (stats.get("red_cards_away") or 0)
     res = model.evaluate(WATCH["league"], m2 or 0, num(inp["tempo"], int) or 2, inp["reads"], o15.get("back"),
-                         WATCH.get("pre_o25"), red)
+                         WATCH.get("pre_o25"), red, stats)
     verdict = res["verdict"] if inp["tempo"] else "NO BET (tempo not picked)"
     o = orders.ORDERS.get(mid) or {}
     row = {"auto": "yes", "mid": mid, "league": WATCH["league"], "home": st.get("home", ""), "away": st.get("away", ""),
@@ -247,7 +247,7 @@ def order():
     st = WATCH.get("state") or {}
     minute = st.get("minute_2h") or 0
     res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
-                         o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0)
+                         o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0, data["stats"])
     if not data["tempo"]:
         return jsonify({"ok": False, "msg": "pick your tempo read first"})
     if res["verdict"] == "NO BET":
@@ -255,7 +255,7 @@ def order():
     if st.get("score") not in (None, "", "0-0") or st.get("phase") in ("first_half", "not_started"):
         return jsonify({"ok": False, "msg": "only at half-time or early 2nd half, with the score 0-0"})
     inputs = {"league": data["league"], "tempo": num(data["tempo"], int) or 2, "reads": data["reads"],
-              "pre_o25": num(data["pre_o25"]), "red_cards": num(data.get("red_cards_total")) or 0}
+              "pre_o25": num(data["pre_o25"]), "red_cards": num(data.get("red_cards_total")) or 0, "stats": data["stats"]}
     stake = num(request.form.get("order_stake"))
     if stake is None:
         return jsonify({"ok": False, "msg": "enter a stake"})
@@ -291,7 +291,7 @@ def calc():
     short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
              "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
     keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
-            "price", "applied", "league_be")
+            "price", "applied", "league_be", "stat_detail")
     return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
@@ -519,7 +519,8 @@ async function liveCalc(){
   $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
     ' · fair O0.5 '+(1/v.p_over05).toFixed(2)+' · O2.5 '+(1/d[3]).toFixed(2)+(v.price?'<br>Edge at '+v.price.toFixed(2)+': '+v.edge_pp.toFixed(1)+' pts':'')+
     (wx?'<br>Weather: '+wx.town+' '+wx.temp_c+'°C, rain 3h '+wx.rain_3h_mm+'mm / 24h '+wx.rain_24h_mm+'mm, wind '+wx.wind_kmh+' km/h (gusts '+wx.gust_kmh+') → '+wx.suggest+' ('+wx.why+')':'')+
-    '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(2)).join(', ');
+    '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(3)).join(', ')+
+    ((v.stat_detail||[]).length?'<br>First-half stats (measured weights, change in log-odds): '+v.stat_detail.map(x=>x[0].replace(' (both)','')+' '+x[1]+' ('+(x[2]>=0?'+':'')+x[2].toFixed(3)+')').join(', '):'');
 }
 async function offer(){
   const stk=$('stakebox').value;
@@ -539,9 +540,10 @@ def parse_form():
     data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "pre_o25", "notes", "bet", "stake"] + STAT_FIELDS}
     data["reads"] = f.getlist("reads")
     data["red_cards_total"] = (num(data["red_cards_home"]) or 0) + (num(data["red_cards_away"]) or 0)
+    data["stats"] = {k: num(data[k]) for k in STAT_FIELDS}
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
                          data["reads"], num(data["price"]), num(data["pre_o25"]),
-                         num(data.get("red_cards_total")) or 0)
+                         num(data.get("red_cards_total")) or 0, data["stats"])
     # reference: break-even for an average 0-0 HT match in this league at this minute (no O2.5, tempo, reads)
     res["league_be"] = model.evaluate(data["league"], num(data["minute"], int) or 0, 2, [])["min_price"]
     return data, res
