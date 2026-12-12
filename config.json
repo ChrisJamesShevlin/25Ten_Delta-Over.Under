@@ -241,9 +241,14 @@
           "mult": 1.07
         },
         {
-          "key": "one_defensive",
-          "label": "One side defensive (low block), other attacking",
-          "mult": 0.97
+          "key": "def_siege",
+          "label": "One side defensive, under siege (being peppered, likely to break)",
+          "mult": 1.05
+        },
+        {
+          "key": "def_holding",
+          "label": "One side defensive, holding comfortably (attack lacks ideas)",
+          "mult": 0.92
         },
         {
           "key": "both_defensive",
