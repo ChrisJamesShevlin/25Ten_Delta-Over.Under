@@ -38,7 +38,7 @@ app = Flask(__name__)
 FIXTURES = {"loaded_at": None, "matches": [], "error": ""}
 WATCH = {"mid": None, "league": None, "state": None, "updated": None, "error": "", "stop": False,
          "bf": None, "bf_error": "", "pre_o25": None, "markets": {},
-         "weather": None, "weather_error": ""}
+         "weather": None, "weather_error": "", "pre_o25_source": ""}
 WEATHER_EVERY_SECONDS = 600
 BF_POLL_SECONDS = 10
 POLL_SECONDS = 60
@@ -46,10 +46,20 @@ POLL_SECONDS = 60
 
 def _watch_loop(mid):
     last_weather = 0
+    tried_fs_odds = False
     while WATCH["mid"] == mid and not WATCH["stop"]:
         try:
             st = fs_live.match_state(mid)
             WATCH.update(state=st, updated=datetime.now().strftime("%H:%M:%S"), error="")
+            # Betfair can only capture the pre-match price before kick-off; otherwise use Flashscore's bookmakers
+            if not tried_fs_odds and st.get("phase") not in ("not_started",) and not WATCH.get("pre_o25"):
+                tried_fs_odds = True
+                try:
+                    price, n = fs_live.pre_match_o25(mid)
+                    if price and not WATCH.get("pre_o25"):
+                        WATCH.update(pre_o25=price, pre_o25_source=f"Flashscore, {n} bookmakers")
+                except Exception as e:
+                    WATCH.update(error=f"pre-match odds: {type(e).__name__}: {e}"[:150])
             if st.get("venue_town") and time.time() - last_weather > WEATHER_EVERY_SECONDS:
                 try:
                     w = weather.for_venue(st["venue_town"])
@@ -78,6 +88,7 @@ def _betfair_loop(mid, home, away):
                 o25 = px.get("OVER_UNDER_25")
                 if o25 and not o25["inplay"] and o25["back"] and o25["lay"]:
                     WATCH["pre_o25"] = round((o25["back"] + o25["lay"]) / 2, 2)   # frozen at kick-off
+                    WATCH["pre_o25_source"] = "Betfair"
                 WATCH.update(bf=px, bf_error="", markets=markets)
             st = WATCH.get("state") or {}
             m2 = st.get("minute_2h")
@@ -103,7 +114,8 @@ def watch():
     match = next((m for m in FIXTURES["matches"] if m["mid"] == mid), None)
     if match:
         WATCH.update(mid=mid, league=match["league"], state=None, updated=None, error="", stop=False,
-                     bf=None, bf_error="", pre_o25=None, markets={}, weather=None, weather_error="")
+                     bf=None, bf_error="", pre_o25=None, markets={}, weather=None, weather_error="",
+                     pre_o25_source="")
         threading.Thread(target=_watch_loop, args=(mid,), daemon=True).start()
         threading.Thread(target=_betfair_loop, args=(mid, match["home"], match["away"]), daemon=True).start()
     return redirect("/")
@@ -117,7 +129,7 @@ def unwatch():
 
 @app.get("/state")
 def state():
-    out = {k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25", "weather", "weather_error")}
+    out = {k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25", "pre_o25_source", "weather", "weather_error")}
     o = orders.ORDERS.get(WATCH["mid"])
     out["order"] = {k: v for k, v in o.items() if k not in ("cancel_requested", "posted")} if o else None
     out["order_mode"] = "DRY RUN" if orders.OCFG["dry_run"] else "LIVE" 
@@ -164,8 +176,16 @@ def calc():
         data, res = parse_form()
     except Exception as e:
         return jsonify({"error": str(e)})
-    keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct", "price")
-    return jsonify({k: res.get(k) for k in keep})
+    st = WATCH.get("state") or {}
+    if WATCH["mid"] and st.get("phase") in ("first_half", "not_started"):
+        res.update(verdict="WAIT", reasons=["waiting for half-time; the verdict appears at the break"])
+    elif WATCH["mid"] and st.get("score") and st.get("score") != "0-0":
+        res.update(verdict="NO BET", reasons=[f'score is {st["score"]}: this model is for 0-0 at half-time only'])
+    short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
+             "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
+    keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
+            "price", "applied")
+    return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
 def read_log():
@@ -191,165 +211,208 @@ def num(v, cast=float):
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>HT 0-0 reads</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#111;color:#ddd;max-width:1000px;margin:20px auto;padding:0 16px}
-a{color:#4fd1c5} h1{font-size:22px} h2{font-size:17px;margin-top:28px}
-.card{background:#1c1c1c;border:1px solid #333;border-radius:8px;padding:14px 18px;margin:12px 0}
-label{display:block;margin:6px 0 2px;color:#aaa;font-size:13px}
-input,select{background:#222;color:#eee;border:1px solid #444;border-radius:4px;padding:6px;width:100%;box-sizing:border-box}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.checks label{display:flex;gap:8px;align-items:center;color:#ddd;font-size:14px}
-.checks input{width:auto}
-button{background:#2b6cb0;color:#fff;border:0;border-radius:4px;padding:9px 16px;margin:12px 8px 0 0;cursor:pointer}
-button.save{background:#2f855a}
-.big{font-size:30px;font-weight:700}
-.bet{color:#68d391} .nobet{color:#fc8181} .muted{color:#888;font-size:13px}
+body{font-family:system-ui,sans-serif;background:#111;color:#ddd;max-width:1100px;margin:18px auto;padding:0 16px}
+a{color:#4fd1c5} h1{font-size:20px;margin:0 0 4px} h2{font-size:17px;margin-top:28px}
+.nav{margin-bottom:12px;font-size:14px}
+.card{background:#1a1a1a;border:1px solid #2e2e2e;border-radius:8px;padding:12px 16px;margin:10px 0}
+label{display:block;margin:4px 0 2px;color:#999;font-size:12px}
+input,select{background:#222;color:#eee;border:1px solid #3a3a3a;border-radius:4px;padding:6px;width:100%;box-sizing:border-box}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 12px}
+.row,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .bar{margin:6px 0 12px} .bar form{margin:0}
+.grow{flex:1} .row select{flex:1;width:auto}
+label.inline{display:flex;gap:6px;align-items:center;color:#aaa;font-size:13px;margin:0} label.inline input{width:80px}
+button{background:#2b6cb0;color:#fff;border:0;border-radius:4px;padding:8px 14px;cursor:pointer;margin:6px 0}
+button:disabled{background:#333;color:#777;cursor:default}
+button.ghost{background:#262626;border:1px solid #3a3a3a} button.danger{background:#9b2c2c} button.save{background:#2f855a}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
+.teams{font-size:24px;font-weight:700;margin-right:10px}
+.pill{font-size:12px;padding:3px 9px;border-radius:12px;background:#2a2a2a;color:#bbb;vertical-align:middle}
+.pill-go{background:#22543d;color:#c6f6d5} .pill-warn{background:#744210;color:#fefcbf}
+.chips{display:flex;gap:6px;flex-wrap:wrap} .chip{font-size:12px;background:#222;border:1px solid #333;border-radius:12px;padding:3px 9px;color:#aaa}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0}
+.tile{background:#1a1a1a;border:1px solid #2e2e2e;border-radius:8px;padding:12px 14px}
+.tile .k{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em}
+.tile .v{font-size:34px;font-weight:700;margin:2px 0}
+.tile .s{font-size:12px;color:#888}
+.sec{font-size:12px;color:#aaa;text-transform:uppercase;letter-spacing:.05em;margin:4px 0 8px}
+.seg{display:flex;gap:6px;margin-bottom:12px} .seg label{margin:0} .seg input{display:none}
+.seg span{display:inline-block;padding:7px 14px;border:1px solid #3a3a3a;border-radius:4px;color:#bbb;background:#222;font-size:13px;cursor:pointer}
+.seg input:checked+span{background:#2b6cb0;border-color:#2b6cb0;color:#fff}
+summary{cursor:pointer;color:#aaa;font-size:13px} details .grid4{margin-top:10px}
+.bet{color:#68d391} .offer{color:#63b3ed} .wait{color:#a0aec0} .nobet{color:#fc8181} .muted{color:#888;font-size:13px}
 table{border-collapse:collapse;width:100%;font-size:13px} td,th{border-bottom:1px solid #333;padding:5px;text-align:left}
 .warn{color:#f6ad55}
+.tag{font-size:11px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:4px;background:#2d3748;color:#a0aec0}
+.tag.live{background:#9b2c2c;color:#fff}
 </style></head><body>
 <h1>Half-time 0-0: Over 1.5</h1>
-<p><a href="/">New read</a> · <a href="/results">Enter results</a> · <a href="/summary">Summary</a></p>
+<div class="nav"><a href="/">Live</a> · <a href="/results">Enter results</a> · <a href="/summary">Summary</a></div>
 {{ body|safe }}
 </body></html>"""
 
 
+def _sel(f, k, v):
+    return "selected" if f.get(k) == v else ""
+
+
+HEAD_HTML = """<div class="head"><div><span id="teams" class="teams">Loading match...</span>
+  <span id="phase" class="pill">...</span></div><div id="chips" class="chips"></div></div>
+<div class="tiles">
+  <div class="tile"><div class="k">Verdict</div><div class="v" id="v_verdict">-</div><div class="s" id="s_verdict"></div></div>
+  <div class="tile"><div class="k">Betfair back O1.5</div><div class="v" id="v_back">-</div><div class="s" id="s_back"></div></div>
+  <div class="tile"><div class="k">Our minimum</div><div class="v" id="v_min">-</div><div class="s" id="s_min"></div></div>
+  <div class="tile"><div class="k">Chance of 2+ goals</div><div class="v" id="v_p">-</div><div class="s" id="s_p"></div></div>
+</div>"""
+
+
 def form_html(f, res):
     cfg = model.CONFIG
-    sel = lambda k, v: "selected" if f.get(k) == v else ""
-    h = ['<div class="card"><form method="post" action="/fixtures" style="display:inline">'
-         f'<button>Load today\'s fixtures</button></form>'
-         f'<span class="muted"> {("loaded " + FIXTURES["loaded_at"]) if FIXTURES["loaded_at"] else "not loaded"} {FIXTURES["error"]}</span>']
+    watching = bool(WATCH["mid"])
+    h = []
+
+    # ---- match picker (one row) ----
+    h.append('<div class="bar"><form method="post" action="/fixtures"><button class="ghost">Load fixtures</button></form>')
     if FIXTURES["matches"]:
-        h.append('<form method="post" action="/watch"><label>Match you are watching</label><select name="mid">' + "".join(
+        h.append('<form method="post" action="/watch" class="grow row"><select name="mid">' + "".join(
             f'<option value="{m["mid"]}" {"selected" if m["mid"] == WATCH["mid"] else ""}>'
-            f'{cfg["leagues"][m["league"]]["name"]}: {m["home"]} v {m["away"]} ({m["status"]} {m["score"]})</option>'
-            for m in FIXTURES["matches"]) + '</select><button>Watch this match</button></form>')
-    if WATCH["mid"]:
-        h.append('<div id="live" class="muted">Watching... first update in a few seconds</div>'
-                 '<div id="bfline" class="muted" style="margin-top:6px">Betfair: loading...</div>'
-                 '<div id="wxline" class="muted" style="margin-top:6px">Weather: waiting for the venue...</div>'
-                 '<div id="verdict" class="card" style="margin-top:10px">Live verdict appears here</div>'
-                 f'<div class="card"><div class="grid"><div><label>Stake £ (min £1, max £{orders.OCFG["max_stake"]:.0f})</label>'
-                 f'<input id="stakebox" type="number" step="0.5" min="1" max="{orders.OCFG["max_stake"]}" value="{orders.OCFG["stake"]:.2f}"></div></div>'
-                 '<button type="button" id="offerbtn" disabled onclick="offer()">Offer bet</button>'
-                 '<button type="button" onclick="cancelOrder()" style="background:#9b2c2c">Cancel order</button>'
-                 '<div id="orderline" class="muted">No order.</div></div>'
-                 '<form method="post" action="/unwatch"><button>Stop watching</button></form>')
+            f'{m["home"]} v {m["away"]} · {cfg["leagues"][m["league"]]["name"]} · {m["status"]}'
+            f'{(" · " + m["score"]) if m["score"] else ""}</option>'
+            for m in FIXTURES["matches"]) + '</select><button>Watch</button></form>')
+    else:
+        h.append(f'<span class="muted grow">{FIXTURES["error"] or "Load today&#39;s fixtures to pick a match"}</span>')
+    if watching:
+        h.append('<form method="post" action="/unwatch"><button class="ghost">Stop</button></form>')
     h.append('</div>')
-    h.append(f'<form method="post" action="/"><input type="hidden" name="mid" value="{f.get("mid") or WATCH["mid"] or ""}"><div class="card"><div class="grid">')
-    h.append('<div><label>League</label><select name="league">' + "".join(
-        f'<option value="{k}" {sel("league", k)}>{v["name"]}</option>' for k, v in cfg["leagues"].items()) + "</select></div>")
-    h.append(f'<div><label>Home team</label><input name="home" value="{f.get("home","")}"></div>')
-    h.append(f'<div><label>Away team</label><input name="away" value="{f.get("away","")}"></div>')
-    h.append(f'<div><label>Minutes into 2nd half (0 = restart)</label><input name="minute" type="number" min="0" max="45" value="{f.get("minute","0")}"></div>')
-    h.append('<div><label>Tempo</label><select name="tempo">' + "".join(
-        f'<option value="{k}" {sel("tempo", k)}>{v["label"]}</option>' for k, v in cfg["tempo"].items()) + "</select></div>")
-    h.append(f'<div><label>Pre-match Over 2.5 price (optional)</label><input name="pre_o25" type="number" step="0.01" value="{f.get("pre_o25","")}"></div>')
-    h.append(f'<div><label>Over 1.5 price on offer</label><input name="price" type="number" step="0.01" value="{f.get("price","")}"></div>')
-    h.append('</div><label style="margin-top:12px">Your reads: what Flashscore can\'t see</label><div class="grid">')
+
+    if watching:
+        dry = orders.OCFG["dry_run"]
+        h.append(HEAD_HTML)
+        h.append(
+            '<div class="card row">'
+            f'<label class="inline">Stake £<input id="stakebox" type="number" step="0.5" min="1" '
+            f'max="{orders.OCFG["max_stake"]}" value="{orders.OCFG["stake"]:.2f}"></label>'
+            '<button type="button" id="offerbtn" disabled onclick="offer()">Offer bet</button>'
+            + ('<span class="tag">DRY RUN</span>' if dry else '<span class="tag live">LIVE MONEY</span>') +
+            '<button type="button" class="danger" onclick="cancelOrder()">Cancel</button>'
+            '<span id="orderline" class="muted grow">No order.</span></div>')
+        h.append('<details class="card"><summary>Why · breakdown</summary><div id="why" class="muted"></div></details>')
+
+    # ---- the form: tempo + reads up front, auto-filled inputs folded away ----
+    h.append(f'<form method="post" action="/"><input type="hidden" name="mid" value="{f.get("mid") or WATCH["mid"] or ""}">')
+    tempo = f.get("tempo", "3")
+    h.append('<div class="card"><div class="sec">Tempo</div><div class="seg">' + "".join(
+        f'<label><input type="radio" name="tempo" value="{k}" {"checked" if tempo == k else ""}>'
+        f'<span>{v["label"]}</span></label>'
+        for k, v in cfg["tempo"].items()) + '</div>')
+    h.append('<div class="sec">Your reads <span class="muted">(what Flashscore can&#39;t see)</span></div><div class="grid4">')
     chosen = set(f.get("reads", []))
     for g in cfg["read_groups"]:
         opts = "".join(
-            f'<option value="{g["key"]}:{o["key"]}" {"selected" if g["key"] + ":" + o["key"] in chosen else ""}>'
-            f'{o["label"]}{"" if o["mult"] != 1.0 or i == 0 else " (logged only)"}</option>'
-            for i, o in enumerate(g["options"]))
+            f'<option value="{g["key"]}:{o["key"]}" {"selected" if g["key"] + ":" + o["key"] in chosen else ""}>{o["label"]}</option>'
+            for o in g["options"])
         h.append(f'<div><label>{g["label"]}</label><select name="reads">{opts}</select></div>')
-    h.append('</div><label style="margin-top:12px">First-half stats from Flashscore (filled automatically; only red cards affect the price for now)</label><div class="grid">')
-    for k, lab in STATS:
-        h.append(f'<div><label>{lab}</label><input name="{k}" type="number" step="0.01" value="{f.get(k,"")}"></div>')
-    h.append(f'</div><label>Notes</label><input name="notes" value="{f.get("notes","")}">')
-    h.append('<button name="action" value="calc">Calculate</button></div>')
+    h.append('</div></div>')
 
-    if res:
-        cls = "nobet" if res["verdict"] == "NO BET" else "bet"
-        h.append('<div class="card">')
-        h.append(f'<div class="big {cls}">{res["verdict"]}</div>')
-        if res["reasons"]:
-            h.append('<div class="muted">' + "; ".join(res["reasons"]) + "</div>")
-        h.append(f'<p>Model chance of 2+ more goals: <b>{res["p"]*100:.1f}%</b> · fair odds <b>{res["fair"]:.2f}</b> · '
-                 f'minimum price to take <b>{res["min_price"]:.2f}</b></p>')
-        h.append(f'<p class="muted">Average read for this game ({res["league"]}, {res["start_source"]}) at this minute: {res["base_now"]*100:.1f}% '
-                 f'(break-even {res["check_price"]:.2f}). Over 0.5 chance on the same read: {res["p_over05"]*100:.1f}% '
-                 f'(fair {1/res["p_over05"]:.2f}).</p>')
+    h.append(f'<details class="card" {"" if watching else "open"}><summary>Match inputs and first-half stats'
+             f'{" (filled automatically)" if watching else ""}</summary><div class="grid4">')
+    h.append('<div><label>League</label><select name="league">' + "".join(
+        f'<option value="{k}" {_sel(f, "league", k)}>{v["name"]}</option>' for k, v in cfg["leagues"].items()) + "</select></div>")
+    for k, lab, typ in [("home", "Home", "text"), ("away", "Away", "text"), ("minute", "Minutes into 2nd half", "number"),
+                        ("pre_o25", "Pre-match Over 2.5", "number"), ("price", "Over 1.5 back price", "number")]:
+        h.append(f'<div><label>{lab}</label><input name="{k}" type="{typ}" step="0.01" '
+                 f'value="{f.get(k, "0" if k == "minute" else "")}"></div>')
+    for k, lab in STATS:
+        h.append(f'<div><label>{lab}</label><input name="{k}" type="number" step="0.01" value="{f.get(k, "")}"></div>')
+    h.append(f'</div><label>Notes</label><input name="notes" value="{f.get("notes", "")}"></details>')
+
+    h.append('<div class="row"><input type="hidden" name="bet" id="betflag" value="no">'
+             '<input type="hidden" name="stake" id="betstake" value="">')
+    if not watching:
+        h.append('<button name="action" value="calc">Calculate</button>')
+    h.append('<button class="save" name="action" value="save">Save read to log</button></div>')
+
+    if res and not watching:
+        cls = "nobet" if res["verdict"] == "NO BET" else ("bet" if res["verdict"] == "TAKE" else "offer")
         d = res["dist"]
-        h.append(f'<p>Poisson: expected goals for the rest of the match <b>{res["lam"]:.2f}</b> · '
-                 f'0 goals {d[0]*100:.0f}%, 1 goal {d[1]*100:.0f}%, 2 goals {d[2]*100:.0f}%, 3+ {d[3]*100:.0f}% · '
-                 f'fair Over 0.5 <b>{1/res["p_over05"]:.2f}</b>, Over 1.5 <b>{res["fair"]:.2f}</b>, Over 2.5 <b>{1/d[3]:.2f}</b></p>')
-        if res["price"] is not None:
-            h.append(f'<p>At {res["price"]:.2f}: edge {res["edge_pp"]:+.1f} points, expected return {res["ev_pct"]:+.1f}% per £1 '
-                     f'<span class="muted">(only true if the read adjustments are right)</span></p>')
-            if res["above_check"]:
-                h.append('<p class="warn">Price is longer than the break-even for an average read of this game. The market rates it '
-                         'below that: bet only if your stats clearly back the read.</p>')
-        h.append('<p class="muted">Applied: ' + ", ".join(f"{l} ×{m:.2f}" for l, m in res["applied"]) +
-                 '. Tempo and read multipliers are provisional guesses until refitted from your log.</p>')
-        h.append('<div class="grid"><div><label>Did you bet?</label><select name="bet">'
-                 '<option value="no">No</option><option value="yes">Yes</option></select></div>'
-                 '<div><label>Stake £</label><input name="stake" type="number" step="0.01"></div></div>')
-        h.append('<button class="save" name="action" value="save">Save to log</button></div>')
+        price = "-" if res["price"] is None else f'{res["price"]:.2f}'
+        h.append(
+            '<div class="tiles">'
+            f'<div class="tile"><div class="k">Verdict</div><div class="v {cls}">{res["verdict"]}</div></div>'
+            f'<div class="tile"><div class="k">Price entered</div><div class="v">{price}</div></div>'
+            f'<div class="tile"><div class="k">Our minimum</div><div class="v">{res["min_price"]:.2f}</div>'
+            f'<div class="s">fair {res["fair"]:.2f}</div></div>'
+            f'<div class="tile"><div class="k">Chance of 2+ goals</div><div class="v">{res["p"]*100:.0f}%</div>'
+            f'<div class="s">exp. goals {res["lam"]:.2f}</div></div></div>'
+            '<details class="card"><summary>Why · breakdown</summary><div class="muted">'
+            + "; ".join(res["reasons"]) +
+            f'<br>0 / 1 / 2 / 3+ goals: {" / ".join(f"{x*100:.0f}%" for x in d)} · fair O0.5 {1/res["p_over05"]:.2f}'
+            f' · O2.5 {1/d[3]:.2f}<br>Average read for this game ({res["start_source"]}): {res["base_now"]*100:.1f}%,'
+            f' break-even {res["check_price"]:.2f}<br>Applied: '
+            + ", ".join(f"{l} ×{m:.2f}" for l, m in res["applied"]) + '</div></details>')
     h.append("</form>")
-    if WATCH["mid"]:
+    if watching:
         h.append(LIVE_JS)
     return "".join(h)
 
 
-# Fills league, teams, minute and stat boxes from the watcher. Never touches your reads, tempo or prices.
 LIVE_JS = """<script>
+const $=id=>document.getElementById(id);
+const setv=(n,v)=>{const i=document.querySelector('form[action="/"] [name='+n+']'); if(i && v!==undefined && v!==null) i.value=v;};
+let weatherTouched=false, last=null;
 async function poll(){
   try{
-    const r=await fetch('/state'); const d=await r.json(); const s=d.state; const el=document.getElementById('live');
-    if(!el) return;
-    if(!s){ el.textContent='Watching... '+(d.error||'waiting for first update'); return; }
-    const ht00 = s.phase!=='first_half' && s.phase!=='not_started' && s.score==='0-0';
-    el.innerHTML='<b>'+s.home+' v '+s.away+'</b> &nbsp; '+(s.score||'')+' &nbsp; '+(s.status||'')+
-      ' &nbsp; <span>updated '+d.updated+'</span>'+(d.error?' <span class=warn>'+d.error+'</span>':'')+
-      (s.phase==='half_time'?' <b class=bet>HALF-TIME: add your reads and price, then Calculate</b>':'')+
-      (s.phase==='half_time' && s.score!=='0-0'?' <span class=warn>(not 0-0: outside this model)</span>':'');
-    const set=(n,v)=>{const i=document.querySelector('[name='+n+']'); if(i && v!==undefined && v!==null) i.value=v;};
-    set('home',s.home); set('away',s.away); set('league',d.league);
-    if(s.minute_2h!==null) set('minute',s.minute_2h);
-    for(const [k,v] of Object.entries(s.stats||{})) set(k,v);
-    const o15=(d.bf||{}).OVER_UNDER_15;
-    if(d.pre_o25) set('pre_o25',d.pre_o25);
-    if(o15 && o15.back) set('price',o15.back);
-    const bfl=document.getElementById('bfline');
-    if(bfl) bfl.innerHTML = o15 ? ('Betfair Over 1.5: <b>back '+o15.back+'</b> (£'+o15.back_size+' available) / lay '+o15.lay+
-        ' · last '+o15.ltp+' · matched £'+o15.matched+(o15.inplay?' · IN PLAY':' · pre-match')+
-        (d.pre_o25?' · pre-match Over 2.5 (mid) '+d.pre_o25:'')) : ('Betfair: '+(d.bf_error||'loading...'));
-    const ob=document.getElementById('offerbtn'); if(ob) ob.textContent='Offer bet ('+d.order_mode+')';
-    const ol=document.getElementById('orderline'); const o=d.order;
-    if(ol) ol.innerHTML = o ? ('<b>'+o.mode+'</b> · '+o.status+(o.price?' · our price '+o.price:'')+(o.min_price?' · floor '+o.min_price:'')+
-        ' · matched £'+(o.matched||0).toFixed(2)+' of £'+o.stake.toFixed(2)+(o.note?' · '+o.note:'')) : 'No order.';
-    const w=d.weather; const wx=document.getElementById('wxline');
-    if(wx) wx.innerHTML = w ? ('Weather at '+((s&&s.venue)||'')+' ('+w.town+', '+w.at+'): '+w.temp_c+'°C · rain now '+w.rain_now_mm+
-        'mm, 3h '+w.rain_3h_mm+'mm, 24h '+w.rain_24h_mm+'mm · wind '+w.wind_kmh+' km/h, gusts '+w.gust_kmh+
-        ' → suggests <b>'+w.suggest+'</b> ('+w.why+')'+(weatherTouched?' · <span class=warn>you set the dropdown yourself, not overwritten</span>':'')) :
-        ('Weather: '+(d.weather_error||'waiting for the venue...'));
+    const d=await (await fetch('/state')).json(); last=d; const s=d.state;
+    if(s){
+      $('teams').textContent=s.home+'  '+(s.score||'v')+'  '+s.away;
+      $('phase').textContent=s.status||'';
+      $('phase').className='pill '+(s.phase==='half_time'?'pill-go':s.phase==='second_half'?'pill-warn':'');
+      setv('home',s.home); setv('away',s.away); setv('league',d.league);
+      if(s.minute_2h!==null) setv('minute',s.minute_2h);
+      for(const [k,v] of Object.entries(s.stats||{})) setv(k,v);
+    }
+    const o15=(d.bf||{}).OVER_UNDER_15, w=d.weather;
+    if(d.pre_o25) setv('pre_o25',d.pre_o25);
+    if(o15&&o15.back) setv('price',o15.back);
+    const chips=[];
+    if(w) chips.push(w.temp_c+'°C · '+w.suggest+(weatherTouched?' (yours)':''));
+    if(o15) chips.push('£'+(o15.matched/1000).toFixed(1)+'k matched');
+    if(d.pre_o25) chips.push('pre-match O2.5 '+d.pre_o25+(d.pre_o25_source?' ('+d.pre_o25_source+')':''));
+    if(s&&s.stats&&s.stats.xg_total!==undefined) chips.push('1st-half xG '+s.stats.xg_total);
+    if(d.updated) chips.push('updated '+d.updated);
+    if(d.error||d.bf_error) chips.push('<span class=warn>'+(d.error||d.bf_error)+'</span>');
+    $('chips').innerHTML=chips.map(c=>'<span class=chip>'+c+'</span>').join('');
+    $('v_back').textContent=o15&&o15.back?o15.back.toFixed(2):'-';
+    $('s_back').textContent=o15?('lay '+o15.lay+' · £'+o15.back_size+' available'):(d.bf_error||'loading');
     const wsel=[...document.querySelectorAll('select[name=reads]')].find(x=>x.options[0].value.startsWith('weather:'));
-    if(w && wsel && !weatherTouched) wsel.value='weather:'+w.suggest;
+    if(w&&wsel&&!weatherTouched) wsel.value='weather:'+w.suggest;
+    const o=d.order;
+    $('orderline').innerHTML=o?('<b>'+o.mode+'</b> '+o.status+(o.price?' @ '+o.price:'')+' · matched £'+(o.matched||0).toFixed(2)+'/'+o.stake.toFixed(2)+(o.note?' · '+o.note:'')):'No order.';
+    if(o){ $('betflag').value=(o.matched||0)>0?'yes':'no'; $('betstake').value=o.matched||''; }
     await liveCalc();
   }catch(e){}
 }
-let weatherTouched=false;
-document.addEventListener('change',e=>{ if(e.isTrusted && e.target.name==='reads' && e.target.value.startsWith('weather:')) weatherTouched=true; });
+document.addEventListener('change',e=>{ if(e.isTrusted&&e.target.name==='reads'&&e.target.value.startsWith('weather:')) weatherTouched=true; });
 async function liveCalc(){
-  const f=document.querySelector('form[action="/"]'); const box=document.getElementById('verdict'); if(!f||!box) return;
-  const r=await fetch('/calc',{method:'POST',body:new FormData(f)}); const v=await r.json(); if(v.error) return;
-  const d=v.dist||[0,0,0,0];
-  const ob=document.getElementById('offerbtn'); if(ob) ob.disabled = v.verdict==='NO BET';
-  box.innerHTML='<span class="big '+(v.verdict==='NO BET'?'nobet':'bet')+'">'+v.verdict+'</span> '+
-    (v.reasons&&v.reasons.length?'<span class=muted>'+v.reasons.join('; ')+'</span>':'')+
-    '<br>Our Over 1.5: '+(v.p*100).toFixed(1)+'% · fair <b>'+v.fair.toFixed(2)+'</b> · minimum to take <b>'+v.min_price.toFixed(2)+'</b>'+
-    (v.price?' · Betfair back <b>'+v.price.toFixed(2)+'</b> · edge '+v.edge_pp.toFixed(1)+' pts':'')+
-    '<br><span class=muted>Expected goals rest of match '+v.lam.toFixed(2)+' · 0/1/2/3+: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
-    ' · fair O0.5 '+(1/v.p_over05).toFixed(2)+' · O2.5 '+(1/d[3]).toFixed(2)+'</span>';
+  const f=document.querySelector('form[action="/"]');
+  const v=await (await fetch('/calc',{method:'POST',body:new FormData(f)})).json(); if(v.error) return;
+  const d=v.dist||[0,0,0,0], cls={'TAKE':'bet','OFFER':'offer','WAIT':'wait'}[v.verdict]||'nobet';
+  $('v_verdict').textContent=v.verdict; $('v_verdict').className='v '+cls;
+  $('s_verdict').textContent=v.short||'';
+  $('offerbtn').disabled=!(v.verdict==='TAKE'||v.verdict==='OFFER');
+  $('v_min').textContent=v.min_price.toFixed(2); $('s_min').textContent='fair '+v.fair.toFixed(2);
+  $('v_p').textContent=(v.p*100).toFixed(0)+'%'; $('s_p').textContent='exp. goals '+v.lam.toFixed(2)+' rest of match';
+  const wx=last&&last.weather;
+  $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
+    ' · fair O0.5 '+(1/v.p_over05).toFixed(2)+' · O2.5 '+(1/d[3]).toFixed(2)+(v.price?'<br>Edge at '+v.price.toFixed(2)+': '+v.edge_pp.toFixed(1)+' pts':'')+
+    (wx?'<br>Weather: '+wx.town+' '+wx.temp_c+'°C, rain 3h '+wx.rain_3h_mm+'mm / 24h '+wx.rain_24h_mm+'mm, wind '+wx.wind_kmh+' km/h (gusts '+wx.gust_kmh+') → '+wx.suggest+' ('+wx.why+')':'')+
+    '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(2)).join(', ');
 }
 async function offer(){
-  const f=document.querySelector('form[action="/"]');
-  const stk=document.getElementById('stakebox').value;
-  if(!confirm(document.getElementById('offerbtn').textContent+': offer £'+stk+' on Over 1.5?')) return;
-  const fd=new FormData(f); fd.append('order_stake',document.getElementById('stakebox').value);
-  const r=await fetch('/order',{method:'POST',body:fd}); const v=await r.json();
-  document.getElementById('orderline').textContent=(v.ok?'Order started: ':'Not placed: ')+v.msg; poll();
+  const stk=$('stakebox').value, mode=document.querySelector('.tag').textContent;
+  if(!confirm('Offer £'+stk+' on Over 1.5 ('+mode+')?')) return;
+  const fd=new FormData(document.querySelector('form[action="/"]')); fd.append('order_stake',stk);
+  const v=await (await fetch('/order',{method:'POST',body:fd})).json();
+  $('orderline').textContent=(v.ok?'Order started: ':'Not placed: ')+v.msg; poll();
 }
 async function cancelOrder(){ await fetch('/order/cancel',{method:'POST'}); poll(); }
 document.addEventListener('change',e=>{ if(e.target.closest('form[action="/"]')) liveCalc(); });

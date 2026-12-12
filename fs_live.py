@@ -55,7 +55,7 @@ def list_matches():
                     parts = [x.strip() for x in row.inner_text().split("\n") if x.strip()]
                     if not rid or len(parts) < 3:
                         continue
-                    nums = [x for x in parts if re.fullmatch(r"\d+", x)]
+                    nums = [x for x in parts[1:] if re.fullmatch(r"\d+", x)]   # parts[0] is the clock
                     names = [x for x in parts[1:] if not re.fullmatch(r"\d+", x) and x not in ("PREVIEW",)]
                     if len(names) < 2:
                         continue
@@ -95,6 +95,39 @@ def first_half_stats(mid):
                 continue
             out[field] = round(h + a, 2) if how == "sum" else h
     return out
+
+
+def pre_match_o25(mid):
+    """Bookmaker consensus pre-match Over 2.5 from Flashscore's odds tab (stays up after kick-off).
+
+    Each bookmaker's Over/Under 2.5 pair is de-margined (1/over over 1/over+1/under); returns
+    (fair price = 1/median probability, number of bookmakers) or (None, 0)."""
+    with sync_playwright() as p:
+        b, pg = _browser(p)
+        try:
+            pg.goto(f"https://www.flashscore.com/match/football/{mid}/", wait_until="domcontentloaded", timeout=30000)
+            pg.wait_for_timeout(2500)
+            hrefs = pg.eval_on_selector_all("a[href]", "els=>els.map(e=>e.getAttribute('href'))")
+            odds = [h for h in hrefs if h and "/odds/" in h]
+            if not odds:
+                return None, 0
+            url = "https://www.flashscore.com" + re.sub(r"/odds/[^?]*", "/odds/over-under/full-time/", odds[0])
+            pg.goto(url, wait_until="domcontentloaded", timeout=30000)
+            pg.wait_for_timeout(4000)
+            t = [x.strip() for x in pg.locator("body").inner_text().split("\n") if x.strip()]
+        finally:
+            b.close()
+    probs = []
+    for i in range(len(t) - 2):
+        if t[i] == "2.5":
+            o, u = _num(t[i + 1]), _num(t[i + 2])
+            if o and u and o > 1 and u > 1 and re.fullmatch(r"\d+\.\d+", t[i + 1]) and re.fullmatch(r"\d+\.\d+", t[i + 2]):
+                probs.append((1 / o) / (1 / o + 1 / u))
+    if not probs:
+        return None, 0
+    probs.sort()
+    med = probs[len(probs) // 2]
+    return round(1 / med, 2), len(probs)
 
 
 def match_state(mid):
