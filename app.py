@@ -6,6 +6,7 @@ Local only. Places bets ONLY via the Offer button, and only when config orders.d
 """
 import csv
 import math
+import re
 import threading
 import time
 from datetime import datetime
@@ -26,10 +27,13 @@ STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total sho
          ("possession", "Possession %"), ("fouls", "Fouls"), ("errors_to_shot", "Errors leading to shot"),
          ("yellow_cards", "Yellow cards"), ("red_cards", "Red cards")]
 STAT_FIELDS = [f"{k}_{side}" for k, _ in STATS for side in ("home", "away")]
-FIELDS = ["id", "logged_at", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25",
-          *STAT_FIELDS,
-          "price", "model_p", "fair", "min_price", "check_price", "verdict", "bet", "stake",
+FIELDS = ["id", "logged_at", "auto", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25", "pre_o25_source",
+          "weather_suggested", *STAT_FIELDS,
+          "price", "lay", "bf_matched", "model_p", "fair", "min_price", "check_price", "verdict",
+          "bet", "stake", "bet_price", "order_status",
           "notes", "final_goals", "result"]
+LOG_LOCK = threading.Lock()
+RESULT_CHECK_SECONDS = 600
 
 app = Flask(__name__)
 
@@ -66,6 +70,7 @@ def _watch_loop(mid):
                 except Exception as e:
                     WATCH.update(weather_error=f"{type(e).__name__}: {e}"[:150])
                 last_weather = time.time()
+            _auto_log(mid)
             m2 = st.get("minute_2h")
             if st["phase"] == "finished" or (m2 is not None and m2 > model.CONFIG["max_minute"] + 2):
                 break   # past the betting window: stop polling
@@ -98,6 +103,102 @@ def _betfair_loop(mid, home, away):
         time.sleep(BF_POLL_SECONDS)
 
 
+def _in_window(st):
+    """0-0 at half-time, or 0-0 early in the 2nd half up to the betting cut-off."""
+    if not st or st.get("score") != "0-0":
+        return False
+    if st.get("phase") == "half_time":
+        return True
+    m2 = st.get("minute_2h")
+    return st.get("phase") == "second_half" and m2 is not None and m2 <= model.CONFIG["max_minute"]
+
+
+def _auto_log(mid, force=False):
+    """One log row per watched HT 0-0 match, kept up to date until the betting window closes.
+
+    Written for EVERY such match, rated or not, bet or not: the passes are the control group that
+    tells whether your tempo-3 reads beat the rest. The final score is filled in later by _result_loop."""
+    st = WATCH.get("state") or {}
+    inp = WATCH.get("inputs") or {"tempo": "", "reads": [], "notes": ""}
+    if WATCH.get("mid") != mid:
+        return
+    if not _in_window(st):
+        if force:   # Save pressed after the window: keep the half-time snapshot, only take your notes
+            with LOG_LOCK:
+                rows = read_log()
+                for r in rows:
+                    if r.get("mid") == mid and r.get("auto") == "yes":
+                        r["notes"] = inp.get("notes", "")
+                write_log(rows)
+        return
+    o15 = (WATCH.get("bf") or {}).get("OVER_UNDER_15") or {}
+    m2 = st.get("minute_2h") if st.get("phase") == "second_half" else 0
+    stats = st.get("stats") or {}
+    red = (stats.get("red_cards_home") or 0) + (stats.get("red_cards_away") or 0)
+    res = model.evaluate(WATCH["league"], m2 or 0, num(inp["tempo"], int) or 2, inp["reads"], o15.get("back"),
+                         WATCH.get("pre_o25"), red)
+    verdict = res["verdict"] if inp["tempo"] else "NO BET (tempo not picked)"
+    o = orders.ORDERS.get(mid) or {}
+    row = {"auto": "yes", "mid": mid, "league": WATCH["league"], "home": st.get("home", ""), "away": st.get("away", ""),
+           "minute": m2 or 0, "tempo": inp["tempo"], "reads": "|".join(inp["reads"]), "notes": inp.get("notes", ""),
+           "pre_o25": WATCH.get("pre_o25") or "", "pre_o25_source": WATCH.get("pre_o25_source", ""),
+           "weather_suggested": (WATCH.get("weather") or {}).get("suggest", ""),
+           **{k: stats.get(k, "") for k in STAT_FIELDS},
+           "price": o15.get("back") or "", "lay": o15.get("lay") or "", "bf_matched": o15.get("matched") or "",
+           "model_p": f'{res["p"]:.4f}', "fair": f'{res["fair"]:.2f}', "min_price": f'{res["min_price"]:.2f}',
+           "check_price": f'{res["check_price"]:.2f}', "verdict": verdict,
+           "bet": "yes" if (o.get("matched") or 0) > 0 else "no", "stake": o.get("matched") or "",
+           "bet_price": o.get("avg_price") or "", "order_status": o.get("status", "")}
+    with LOG_LOCK:
+        rows = read_log()
+        mine = next((r for r in rows if r.get("mid") == mid and r.get("auto") == "yes"), None)
+        if mine:
+            mine.update(row)
+        else:
+            row.update(id=str(max([int(r["id"]) for r in rows] or [0]) + 1),
+                       logged_at=datetime.now().isoformat(timespec="seconds"), final_goals="", result="")
+            rows.append(row)
+        write_log(rows)
+
+
+def _order_to_log(mid):
+    """After the window closes the order can still finish (cancel/lapse): copy its final state into the row."""
+    o = orders.ORDERS.get(mid)
+    if not o:
+        return
+    with LOG_LOCK:
+        rows = read_log()
+        for r in rows:
+            if r.get("mid") == mid and r.get("auto") == "yes":
+                r.update(bet="yes" if (o.get("matched") or 0) > 0 else "no", stake=o.get("matched") or "",
+                         bet_price=o.get("avg_price") or "", order_status=o.get("status", ""))
+        write_log(rows)
+
+
+def _result_loop():
+    """Fill final_goals for auto rows once Flashscore shows the match finished (HT was 0-0, so FT total = 2nd-half goals)."""
+    while True:
+        try:
+            for r in read_log():
+                if r.get("auto") != "yes" or r.get("final_goals") != "" or not r.get("mid"):
+                    continue
+                if (datetime.now() - datetime.fromisoformat(r["logged_at"])).total_seconds() < 45 * 60:
+                    continue
+                _order_to_log(r["mid"])
+                st = fs_live.match_state(r["mid"])
+                if st.get("phase") == "finished" and re.fullmatch(r"\d+-\d+", st.get("score") or ""):
+                    goals = sum(int(x) for x in st["score"].split("-"))
+                    with LOG_LOCK:
+                        rows = read_log()
+                        for x in rows:
+                            if x["id"] == r["id"]:
+                                x.update(final_goals=str(goals), result="over" if goals >= 2 else "under")
+                        write_log(rows)
+        except Exception as e:
+            print("result check:", type(e).__name__, e, flush=True)
+        time.sleep(RESULT_CHECK_SECONDS)
+
+
 @app.post("/fixtures")
 def load_fixtures():
     try:
@@ -114,7 +215,7 @@ def watch():
     if match:
         WATCH.update(mid=mid, league=match["league"], state=None, updated=None, error="", stop=False,
                      bf=None, bf_error="", pre_o25=None, markets={}, weather=None, weather_error="",
-                     pre_o25_source="")
+                     pre_o25_source="", inputs=None)
         threading.Thread(target=_watch_loop, args=(mid,), daemon=True).start()
         threading.Thread(target=_betfair_loop, args=(mid, match["home"], match["away"]), daemon=True).start()
     return redirect("/")
@@ -147,6 +248,8 @@ def order():
     minute = st.get("minute_2h") or 0
     res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
                          o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0)
+    if not data["tempo"]:
+        return jsonify({"ok": False, "msg": "pick your tempo read first"})
     if res["verdict"] == "NO BET":
         return jsonify({"ok": False, "msg": "verdict is NO BET: " + "; ".join(res["reasons"])})
     if st.get("score") not in (None, "", "0-0") or st.get("phase") in ("first_half", "not_started"):
@@ -176,6 +279,11 @@ def calc():
     except Exception as e:
         return jsonify({"error": str(e)})
     st = WATCH.get("state") or {}
+    if WATCH["mid"] and data["mid"] == WATCH["mid"]:
+        WATCH["inputs"] = {"tempo": data["tempo"], "reads": data["reads"], "notes": data["notes"]}
+        _auto_log(WATCH["mid"])
+    if not data["tempo"]:
+        res.update(verdict="NO BET", reasons=["pick your tempo read"])
     if WATCH["mid"] and st.get("phase") in ("first_half", "not_started"):
         res.update(verdict="WAIT", reasons=["waiting for half-time; the verdict appears at the break"])
     elif WATCH["mid"] and st.get("score") and st.get("score") != "0-0":
@@ -196,7 +304,7 @@ def read_log():
 
 def write_log(rows):
     with LOG.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=FIELDS, restval="", extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
 
@@ -299,7 +407,7 @@ def form_html(f, res):
 
     # ---- the form: tempo + reads up front, auto-filled inputs folded away ----
     h.append(f'<form method="post" action="/"><input type="hidden" name="mid" value="{f.get("mid") or WATCH["mid"] or ""}">')
-    tempo = f.get("tempo", "3")
+    tempo = f.get("tempo", "")
     h.append('<div class="card"><div class="sec">Tempo</div><div class="seg">' + "".join(
         f'<label><input type="radio" name="tempo" value="{k}" {"checked" if tempo == k else ""}>'
         f'<span>{v["label"]}</span></label>'
@@ -440,8 +548,12 @@ def parse_form():
 @app.route("/", methods=["GET", "POST"])
 def index():
     if request.method == "GET":
-        return render_template_string(PAGE, body=form_html({"league": "E3", "tempo": "3", "minute": "0"}, None))
+        return render_template_string(PAGE, body=form_html({"league": "E3", "tempo": "", "minute": "0"}, None))
     data, res = parse_form()
+    if request.form.get("action") == "save" and WATCH["mid"] and data["mid"] == WATCH["mid"]:
+        WATCH["inputs"] = {"tempo": data["tempo"], "reads": data["reads"], "notes": data["notes"]}
+        _auto_log(WATCH["mid"], force=True)
+        return redirect("/results")
     if request.form.get("action") == "save":
         rows = read_log()
         rows.append({
@@ -456,7 +568,8 @@ def index():
             "verdict": res["verdict"], "bet": data["bet"], "stake": data["stake"],
             "notes": data["notes"], "final_goals": "", "result": "",
         })
-        write_log(rows)
+        with LOG_LOCK:
+            write_log(rows)
         return redirect("/results")
     return render_template_string(PAGE, body=form_html(data, res))
 
@@ -502,7 +615,8 @@ def summary():
         priced = [r for r in rs if num(r["price"])]
         price_p = (sum(1 / float(r["price"]) for r in priced) / len(priced)) if priced else None
         bets = [r for r in rs if r["bet"] == "yes" and num(r["price"])]
-        pnl = (sum(((float(r["price"]) - 1) * (1 - model.COMMISSION)) if r["result"] == "over" else -1 for r in bets) / len(bets)) if bets else None
+        bp = lambda r: float(r.get("bet_price") or r["price"])   # matched price when the app placed it
+        pnl = (sum(((bp(r) - 1) * (1 - model.COMMISSION)) if r["result"] == "over" else -1 for r in bets) / len(bets)) if bets else None
         h.append(f"<tr><td>{name}</td><td>{n}</td><td>{hit*100:.1f}%</td><td>{se*100:.1f}</td><td>{model_p*100:.1f}%</td>"
                  f"<td>{'' if price_p is None else f'{price_p*100:.1f}%'}</td>"
                  f"<td>{'' if pnl is None else f'{pnl*100:+.1f}% ({len(bets)} bets)'}</td></tr>")
@@ -510,6 +624,7 @@ def summary():
     line("All", rows)
     for t in ("1", "2", "3"):
         line(f"Tempo {t}", [r for r in rows if r["tempo"] == t])
+    line("Tempo not picked", [r for r in rows if r["tempo"] == ""])
     for k, v in model.CONFIG["leagues"].items():
         line(v["name"], [r for r in rows if r["league"] == k])
     h.append("</table>")
@@ -517,4 +632,5 @@ def summary():
 
 
 if __name__ == "__main__":
+    threading.Thread(target=_result_loop, daemon=True).start()
     app.run(host="127.0.0.1", port=8060, debug=False)

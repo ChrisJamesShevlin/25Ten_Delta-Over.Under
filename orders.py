@@ -47,12 +47,13 @@ def _bet_id(resp):
 
 
 def _order_state(market_id, bet_id):
-    """(matched, remaining, found) for one live order."""
+    """(matched, remaining, found, average matched price) for one live order."""
     resp = betfair_api.list_current_orders(market_ids=[market_id], bet_ids=[bet_id])
     for o in resp.get("currentOrders", []):
         if o.get("betId") == bet_id:
-            return o.get("sizeMatched") or 0.0, o.get("sizeRemaining") or 0.0, True
-    return 0.0, 0.0, False
+            return (o.get("sizeMatched") or 0.0, o.get("sizeRemaining") or 0.0, True,
+                    o.get("averagePriceMatched") or 0.0)
+    return 0.0, 0.0, False, 0.0
 
 
 def target(best_back, best_lay, floor, frac):
@@ -107,6 +108,13 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
     t0 = time.time()
     bet_id, price = None, None
     base = {"mid": mid, "match": match_name, "mode": mode, "stake": stake}
+    # A replace leaves the matched part under the OLD bet id; carry it so matched/avg cover every bet id.
+    prior = {"m": 0.0, "v": 0.0}
+
+    def record(m, avg):
+        tot = prior["m"] + m
+        o["matched"] = round(tot, 2)
+        o["avg_price"] = round((prior["v"] + m * avg) / tot, 2) if tot > 0 else None
 
     def finish(status, note, matched=None):
         o.update(status=status, note=note)
@@ -135,8 +143,8 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
                         betfair_api.cancel_order(market_id, bet_id)
                     except Exception as e:
                         reason += f" (cancel error: {e})"
-                    matched, _, _ = _order_state(market_id, bet_id)
-                    o["matched"] = matched
+                    matched, _, _, avg = _order_state(market_id, bet_id)
+                    record(matched, avg)
                 finish("cancelled" if o["matched"] == 0 else "part-matched, rest cancelled", reason)
                 return
 
@@ -154,7 +162,7 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
 
             if dry:
                 if bb and price and bb >= price:
-                    o["matched"] = stake
+                    o.update(matched=stake, avg_price=price)
                     finish("matched (dry run)", f"best back {bb} reached our {price}")
                     return
                 if new_price != price:
@@ -175,19 +183,21 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
                     _log({**base, "event": "posted", "price": price, "best_back": bb, "best_lay": bl,
                           "min_price": round(floor, 2), "minute_2h": m2, "bet_id": bet_id})
                 else:
-                    matched, remaining, found = _order_state(market_id, bet_id)
-                    o["matched"] = matched
-                    if matched >= stake - 0.01:
-                        finish("matched", f"fully matched at {price}", matched)
+                    matched, remaining, found, avg = _order_state(market_id, bet_id)
+                    record(matched, avg)
+                    if o["matched"] >= stake - 0.01:
+                        finish("matched", f"fully matched, average {o['avg_price']}")
                         return
                     if not found or remaining <= 0:
-                        finish("matched" if matched else "lapsed",
-                               "order gone from the book (suspension lapse or fill)", matched)
+                        finish("matched" if o["matched"] else "lapsed",
+                               "order gone from the book (suspension lapse or fill)")
                         return
                     if new_price != price:
                         resp = betfair_api.replace_order(market_id, bet_id, new_price)
                         nid = _bet_id(resp)
                         if nid:
+                            prior["m"] += matched
+                            prior["v"] += matched * avg
                             bet_id, price = nid, new_price
                             o.update(price=price, bet_id=bet_id)
                             _log({**base, "event": "repriced", "price": price, "best_back": bb, "best_lay": bl,
