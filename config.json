@@ -352,82 +352,117 @@
   "red_card": 1.05
  },
  "first_half_stats": {
-  "_note": "MEASURED, ridge-shrunk (lambda 1000, 5-fold CV) on 1005 HT 0-0 games, E0-E3 2024/25-2025/26, on top of the pre-match Over 2.5 fit. Logit change = sum(weight * (value - mean) / sd). Missing stat = no effect. Refit with fit_stats.py as data grows; edit weights by hand to tweak.",
+  "_note": "Weights in use = OUR JUDGEMENT (judgement_per_unit, log-odds per unit vs the mean), chosen 2026-12-12 at the user's request. The data (1,005 HT 0-0 games, ridge fit) put them near 0: see measured_per_sd. Combined stat effect capped at +/- max_shift log-odds. Edit judgement_per_unit and weight_per_sd (= per_unit * sd) to tweak; refit from the log later.",
   "weights": {
    "xg": {
     "label": "First-half xG (both)",
-    "weight_per_sd": 0.0121,
+    "weight_per_sd": 0.114,
     "mean": 0.796,
-    "sd": 0.456
+    "sd": 0.456,
+    "measured_per_sd": 0.0121,
+    "judgement_per_unit": 0.25,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "shots": {
     "label": "Total shots (both)",
-    "weight_per_sd": 0.006,
+    "weight_per_sd": 0.0532,
     "mean": 10.066,
-    "sd": 3.546
+    "sd": 3.546,
+    "measured_per_sd": 0.006,
+    "judgement_per_unit": 0.015,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "sot": {
     "label": "Shots on target (both)",
-    "weight_per_sd": -0.0037,
+    "weight_per_sd": 0.0637,
     "mean": 2.41,
-    "sd": 1.592
+    "sd": 1.592,
+    "measured_per_sd": -0.0037,
+    "judgement_per_unit": 0.04,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "corners": {
     "label": "Corners (both)",
-    "weight_per_sd": 0.0044,
+    "weight_per_sd": 0.0338,
     "mean": 4.648,
-    "sd": 2.255
+    "sd": 2.255,
+    "measured_per_sd": 0.0044,
+    "judgement_per_unit": 0.015,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "box": {
     "label": "Touches in opp. box (both)",
-    "weight_per_sd": 0.0032,
+    "weight_per_sd": 0.0318,
     "mean": 19.156,
-    "sd": 6.363
+    "sd": 6.363,
+    "measured_per_sd": 0.0032,
+    "judgement_per_unit": 0.005,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "bigch": {
     "label": "Big chances (both)",
-    "weight_per_sd": 0.0035,
+    "weight_per_sd": 0.0916,
     "mean": 1.105,
-    "sd": 1.145
+    "sd": 1.145,
+    "measured_per_sd": 0.0035,
+    "judgement_per_unit": 0.08,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "fouls": {
     "label": "Fouls (both)",
-    "weight_per_sd": 0.0047,
+    "weight_per_sd": -0.0324,
     "mean": 10.845,
-    "sd": 3.237
+    "sd": 3.237,
+    "measured_per_sd": 0.0047,
+    "judgement_per_unit": -0.01,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "poss_gap": {
     "label": "Possession gap (pts)",
-    "weight_per_sd": -0.0032,
+    "weight_per_sd": 0.0389,
     "mean": 17.566,
-    "sd": 12.967
+    "sd": 12.967,
+    "measured_per_sd": -0.0032,
+    "judgement_per_unit": 0.003,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "xg_gap": {
     "label": "xG gap between teams",
-    "weight_per_sd": -0.0057,
+    "weight_per_sd": 0.0326,
     "mean": 0.367,
-    "sd": 0.326
+    "sd": 0.326,
+    "measured_per_sd": -0.0057,
+    "judgement_per_unit": 0.1,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "xgot": {
     "label": "xG on target (both)",
-    "weight_per_sd": 0.0038,
+    "weight_per_sd": 0.0685,
     "mean": 0.479,
-    "sd": 0.457
+    "sd": 0.457,
+    "measured_per_sd": 0.0038,
+    "judgement_per_unit": 0.15,
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison"
    },
    "yc": {
     "label": "Yellow cards (both)",
-    "weight_per_sd": 0.024,
+    "weight_per_sd": 0.036,
     "mean": 1.5,
     "sd": 1.2,
-    "note": "GUESS, not fitted: +0.02 log-odds per card; refit from your log"
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison",
+    "measured_per_sd": null,
+    "judgement_per_unit": 0.03
    },
    "err": {
     "label": "Errors leading to shot (both)",
-    "weight_per_sd": 0.036,
+    "weight_per_sd": 0.06,
     "mean": 0.3,
     "sd": 0.6,
-    "note": "GUESS, not fitted: +0.06 log-odds per error; refit from your log"
+    "note": "OUR JUDGEMENT (user's call 2026-12-12), not measured; measured_per_sd kept for comparison",
+    "measured_per_sd": null,
+    "judgement_per_unit": 0.1
    }
-  }
+  },
+  "max_shift": 0.4
  }
 }

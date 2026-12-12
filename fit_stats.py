@@ -5,7 +5,8 @@ so each weight answers: given the pre-match price, how much does this first-half
 2+ second-half goals? Ridge-shrunk toward 0, strength picked by 5-fold cross-validation, so noisy stats get
 small weights instead of made-up ones.
 
-Usage: python3 fit_stats.py <stats.pkl>      prints the weights; --write puts them into config.json
+Usage: python3 fit_stats.py <stats.pkl>      prints the measured weights (compare with the judgement weights in use)
+       --write REPLACES the judgement weights in config.json with the measured ones: only on the user's say-so
 Rerun when more data (historical or your own reads_log.csv) is available."""
 import json, math, sys
 from pathlib import Path

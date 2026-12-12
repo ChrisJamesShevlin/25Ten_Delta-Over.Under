@@ -83,6 +83,10 @@ def stats_shift(stats):
         c = w["weight_per_sd"] * (v - w["mean"]) / w["sd"]
         total += c
         detail.append((w["label"], v, c))
+    cap = CONFIG.get("first_half_stats", {}).get("max_shift")
+    if cap is not None and abs(total) > cap:
+        detail.append((f"cap applied ({total:+.3f} -> {max(min(total, cap), -cap):+.3f})", None, 0.0))
+        total = max(min(total, cap), -cap)
     return total, detail
 
 
@@ -143,7 +147,7 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         "dist": [math.exp(-rate), rate * math.exp(-rate), rate ** 2 / 2 * math.exp(-rate),
                  1 - math.exp(-rate) * (1 + rate + rate ** 2 / 2)],   # P(0), P(1), P(2), P(3+)
         "applied": applied,
-        "stat_detail": [(lab, round(v, 2), round(c, 4)) for lab, v, c in stat_detail],
+        "stat_detail": [(lab, None if v is None else round(v, 2), round(c, 4)) for lab, v, c in stat_detail],
         "price": price,
     }
 
