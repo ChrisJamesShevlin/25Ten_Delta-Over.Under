@@ -47,7 +47,11 @@ WATCH = {"mid": None, "league": None, "state": None, "updated": None, "error": "
 def _target(ht_score=None):
     """(state, Betfair market key, line) for the watched match's half-time score, e.g. ('1-0', 'OVER_UNDER_25', 2.5)."""
     ht = ht_score if ht_score is not None else WATCH.get("ht_score")
-    if not ht:
+    if not ht:   # before half-time: show the line for the CURRENT score (provisional; the real one is fixed at the break)
+        cur = (WATCH.get("state") or {}).get("score") or ""
+        if ht_score is None and re.fullmatch(r"\d+-\d+", cur):
+            line = model.line_for(model.norm_state(cur))
+            return None, bf_live.market_key(line), line
         return None, "OVER_UNDER_15", 1.5
     state = model.norm_state(ht)
     line = model.line_for(state)
