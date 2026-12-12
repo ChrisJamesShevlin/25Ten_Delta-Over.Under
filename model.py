@@ -1,4 +1,6 @@
-"""Half-time 0-0 Over 1.5 model.
+"""Half-time model: chance of 2+ MORE goals in the second half (Over [HT goals + 1.5]).
+
+Works at HT 0-0, 1-0, 2-0, 1-1, 2-1, 3-0 (scores as winner-loser; config supported_states).
 
 Measured: league base rates, the pre-match Over 2.5 fit, the first-half stat weights
 (fit_stats.py) and the clock maths. Every read adjustment in config.json is a
@@ -43,14 +45,31 @@ def break_even(p):
     return 1 + (1 - p) / (p * (1 - COMMISSION))
 
 
-def start_p2(league, pre_o25=None):
-    """Chance of 2+ second-half goals at the restart for an average read.
-    Uses the pre-match Over 2.5 price when given (measured fit), else the league base rate."""
-    if not pre_o25 or pre_o25 <= 1.01:
-        return CONFIG["leagues"][league]["p2"], "league average"
-    q = min(max(1 / pre_o25, 0.15), 0.90)
+def norm_state(score):
+    """'0-1' -> '1-0' (winner-loser); '' / None -> '0-0'."""
+    try:
+        a, b = (int(x) for x in str(score).split("-"))
+    except (ValueError, AttributeError):
+        return "0-0"
+    return f"{max(a, b)}-{min(a, b)}"
+
+
+def line_for(state):
+    """Over/Under line for 2+ more goals at this HT score, e.g. '1-0' -> 2.5."""
+    a, b = (int(x) for x in state.split("-"))
+    return a + b + 1.5
+
+
+def start_p2(league, pre_o25=None, state="0-0"):
+    """Chance of 2+ more second-half goals at the restart for an average read.
+    Uses the pre-match Over 2.5 price when given (measured fit), else the league base rate; both shifted by HT score."""
     fit = CONFIG["pre_match_o25"]
-    z = fit["intercepts"][league] + fit["slope"] * math.log(q / (1 - q))
+    if not pre_o25 or pre_o25 <= 1.01:
+        p0 = CONFIG["leagues"][league]["p2"]
+        z = math.log(p0 / (1 - p0)) + fit["state_offsets_no_o25"].get(state, 0.0)
+        return 1 / (1 + math.exp(-z)), "league average"
+    q = min(max(1 / pre_o25, 0.15), 0.90)
+    z = fit["intercepts"][league] + fit["slope"] * math.log(q / (1 - q)) + fit["state_offsets"].get(state, 0.0)
     return 1 / (1 + math.exp(-z)), f"pre-match Over 2.5 at {pre_o25:.2f}"
 
 
@@ -103,12 +122,13 @@ def _sigmoid(z):
     return 1 / (1 + math.exp(-z))
 
 
-def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None, lay=None):
+def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None, lay=None, state="0-0"):
     """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
     tempo: 1-3; reads: list of "group:option" keys (see config read_groups); price: Over 1.5 price on offer;
     pre_o25: pre-match Over 2.5 price (optional)."""
     lg = CONFIG["leagues"][league]
-    p2_start, start_source = start_p2(league, pre_o25)
+    state = norm_state(state)
+    p2_start, start_source = start_p2(league, pre_o25, state)
     # first-half stats: measured weights, applied to the starting chance (outside the read cap)
     shift, stat_detail = stats_shift(stats)
     applied = []
@@ -117,7 +137,7 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         p2_stats = 1 / (1 + math.exp(-z))
         applied.append(("First-half stats", rate_from_p2(p2_stats) / rate_from_p2(p2_start)))
         p2_start = p2_stats
-    p2_neutral = start_p2(league, pre_o25)[0]   # same match, no stats/tempo/reads: the "average read"
+    p2_neutral = start_p2(league, pre_o25, state)[0]   # same match, no stats/tempo/reads: the "average read"
     base_rate = rate_from_p2(p2_start)
 
     mult = CONFIG["tempo"][str(tempo)]["mult"]
@@ -173,6 +193,8 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         "dist": [math.exp(-rate), rate * math.exp(-rate), rate ** 2 / 2 * math.exp(-rate),
                  1 - math.exp(-rate) * (1 + rate + rate ** 2 / 2)],   # P(0), P(1), P(2), P(3+)
         "applied": applied,
+        "state": state,
+        "line": line_for(state),
         "market_p": market_p,
         "thesis_pts": (p - market_p) * 100 if market_p is not None else (p - p_neutral) * 100,
         "anchor": "Betfair" if market_p is not None else "model (no Betfair price)",
@@ -185,6 +207,8 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         reasons.append("tempo 1 (slow): no bet")
     if minute > CONFIG["max_minute"]:
         reasons.append(f"more than {CONFIG['max_minute']} min after the restart")
+    if state not in CONFIG.get("supported_states", ["0-0"]):
+        reasons.append(f"half-time score {state} is not covered")
     need = CONFIG.get("anchor", {}).get("min_thesis_pts", 2.0)
     if not reasons and out["thesis_pts"] < need:
         vs = "the market" if out["market_p"] is not None else "an average read"

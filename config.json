@@ -21,14 +21,30 @@
   }
  },
  "pre_match_o25": {
-  "_note": "MEASURED. Logistic fit on 4,240 HT 0-0 games (E0-E3, 2019/20-2025/26): P(2+ 2nd-half goals) = sigmoid(intercept[league] + slope * logit(q)), q = pre-match chance of Over 2.5 (1/price on the exchange). Slope SE 0.127.",
+  "_note": "MEASURED. Logistic fit on 13576 games at HT 0-0/1-0/2-0/1-1/2-1/3-0 (E0-E3, 2019/20-2025/26): P(2+ MORE 2nd-half goals) = sigmoid(intercept[league] + slope*logit(q) + state_offsets[HT score]), q = pre-match chance of Over 2.5. Without a pre-match price: logit(league p2) + state_offsets_no_o25.",
   "intercepts": {
-   "E0": -0.18,
-   "E1": -0.268,
-   "E2": -0.368,
-   "E3": -0.392
+   "E0": -0.2888,
+   "E1": -0.3072,
+   "E2": -0.3505,
+   "E3": -0.3248
   },
-  "slope": 0.785
+  "slope": 0.6961,
+  "state_offsets": {
+   "0-0": 0.0,
+   "1-0": 0.072,
+   "2-0": 0.046,
+   "1-1": 0.034,
+   "2-1": 0.12,
+   "3-0": -0.02
+  },
+  "state_offsets_no_o25": {
+   "0-0": 0.0,
+   "1-0": 0.098,
+   "2-0": 0.099,
+   "1-1": 0.078,
+   "2-1": 0.18,
+   "3-0": 0.065
+  }
  },
  "tempo": {
   "1": {
@@ -471,5 +487,13 @@
   "max_total_shift": 0.25,
   "thesis_weight": 0.5,
   "min_thesis_pts": 2.0
- }
+ },
+ "supported_states": [
+  "0-0",
+  "1-0",
+  "2-0",
+  "1-1",
+  "2-1",
+  "3-0"
+ ]
 }

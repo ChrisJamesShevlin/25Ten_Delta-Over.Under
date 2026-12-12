@@ -70,14 +70,14 @@ def target(best_back, best_lay, floor, frac):
     return max(betfair_api.round_to_tick(hi - frac * (hi - lo), "up"), lo)
 
 
-def start(mid, match_name, markets, inputs, get_state, stake=None):
+def start(mid, match_name, markets, inputs, get_state, stake=None, market_key="OVER_UNDER_15"):
     """Start the worker for one match. inputs = dict(league, tempo, reads, pre_o25).
     get_state() -> current WATCH state dict (phase, minute_2h, score). Returns (ok, message)."""
     with _lock:
         if mid in ORDERS and ORDERS[mid]["status"] not in ("cancelled", "error", "expired"):
             return False, "already an order for this match"
-        if "OVER_UNDER_15" not in markets:
-            return False, "no Betfair Over 1.5 market found"
+        if market_key not in markets:
+            return False, f"no Betfair {market_key} market found"
         dry = OCFG["dry_run"]
         stake = float(OCFG["stake"] if stake is None else stake)
         if stake < 1:
@@ -91,7 +91,7 @@ def start(mid, match_name, markets, inputs, get_state, stake=None):
                 return False, f"balance £{bal:.2f} is below the £{stake:.2f} stake"
         ORDERS[mid] = {"status": "starting", "mode": "DRY RUN" if dry else "LIVE", "match": match_name,
                        "price": None, "matched": 0.0, "stake": stake, "min_price": None, "note": ""}
-    threading.Thread(target=_run, args=(mid, match_name, markets["OVER_UNDER_15"], inputs, get_state, dry, stake),
+    threading.Thread(target=_run, args=(mid, match_name, markets[market_key], inputs, get_state, dry, stake, market_key),
                      daemon=True).start()
     return True, "started"
 
@@ -101,7 +101,7 @@ def cancel(mid):
         ORDERS[mid]["cancel_requested"] = True
 
 
-def _run(mid, match_name, market, inputs, get_state, dry, stake):
+def _run(mid, match_name, market, inputs, get_state, dry, stake, market_key="OVER_UNDER_15"):
     market_id, sel = market
     o = ORDERS[mid]
     mode = o["mode"]
@@ -131,8 +131,8 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
                 reason = "cancelled by you"
             elif m2 is not None and m2 > OCFG["cancel_minute"]:
                 reason = f"past minute {OCFG['cancel_minute']} of the 2nd half"
-            elif st.get("score") and st.get("score") != "0-0":
-                reason = "score no longer 0-0"
+            elif st.get("score") and st.get("score") != inputs.get("ht_score", "0-0"):
+                reason = f"score changed since half-time ({inputs.get('ht_score', '0-0')} -> {st.get('score')})"
             elif st.get("phase") == "finished":
                 reason = "match finished"
             else:
@@ -148,10 +148,10 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
                 finish("cancelled" if o["matched"] == 0 else "part-matched, rest cancelled", reason)
                 return
 
-            px = bf_live.prices({"OVER_UNDER_15": market}).get("OVER_UNDER_15") or {}
+            px = bf_live.prices({market_key: market}).get(market_key) or {}
             bb, bl = px.get("back"), px.get("lay")
             res = model.evaluate(inputs["league"], minute, inputs["tempo"], inputs["reads"], bb, inputs.get("pre_o25"),
-                                 inputs.get("red_cards", 0), inputs.get("stats"), bl)
+                                 inputs.get("red_cards", 0), inputs.get("stats"), bl, inputs.get("ht_score", "0-0"))
             floor = res["min_price"]
             if res["verdict"] == "NO BET":
                 reason = "verdict turned NO BET: " + "; ".join(res["reasons"])
