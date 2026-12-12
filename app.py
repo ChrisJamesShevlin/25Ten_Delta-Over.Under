@@ -410,7 +410,7 @@ HEAD_HTML = """<div class="head"><div><span id="teams" class="teams">Loading mat
 <div class="tiles">
   <div class="tile"><div class="k">Verdict</div><div class="v" id="v_verdict">-</div><div class="s" id="s_verdict"></div></div>
   <div class="tile"><div class="k" id="k_back">Betfair back Over</div><div class="v" id="v_back">-</div><div class="s" id="s_back"></div></div>
-  <div class="tile"><div class="k">Our minimum</div><div class="v" id="v_min">-</div><div class="s" id="s_min"></div></div>
+  <div class="tile"><div class="k">Value</div><div class="v" id="v_min">-</div><div class="s" id="s_min"></div></div>
   <div class="tile"><div class="k">Chance of 2+ goals</div><div class="v" id="v_p">-</div><div class="s" id="s_p"></div></div>
 </div>"""
 
@@ -501,17 +501,15 @@ def form_html(f, res):
             '<div class="tiles">'
             f'<div class="tile"><div class="k">Verdict</div><div class="v {cls}">{res["verdict"]}</div></div>'
             f'<div class="tile"><div class="k">Price entered</div><div class="v">{price}</div></div>'
-            f'<div class="tile"><div class="k">Our minimum</div><div class="v">{res["min_price"]:.2f}</div>'
-            f'<div class="s">fair {res["fair"]:.2f} · '
-            + (f'market {1 / res["market_p"]:.2f} · our thesis {res["thesis_pts"]:+.1f} pts' if res.get("market_p") else "no market price, model only")
-            + '</div></div>'
+            + (f'<div class="tile"><div class="k">Value</div><div class="v bet">YES</div><div class="s">we offer at {res["min_price"]:.2f} or better</div></div>'
+               if res["verdict"] in ("TAKE", "OFFER") else
+               '<div class="tile"><div class="k">Value</div><div class="v nobet">NO</div><div class="s">' + "; ".join(res["reasons"]) + '</div></div>') +
             f'<div class="tile"><div class="k">Chance of 2+ goals</div><div class="v">{res["p"]*100:.0f}%</div>'
             f'<div class="s">exp. goals {res["lam"]:.2f}</div></div></div>'
             '<details class="card"><summary>Why · breakdown</summary><div class="muted">'
             + "; ".join(res["reasons"]) +
-            f'<br>0 / 1 / 2 / 3+ goals: {" / ".join(f"{x*100:.0f}%" for x in d)} · fair O0.5 {1/res["p_over05"]:.2f}'
-            f' · O2.5 {1/d[3]:.2f}<br>Average read for this game ({res["start_source"]}): {res["base_now"]*100:.1f}%,'
-            f' break-even {res["check_price"]:.2f}<br>Applied: '
+            f'<br>0 / 1 / 2 / 3+ goals: {" / ".join(f"{x*100:.0f}%" for x in d)}'
+            f'<br>Applied: '
             + ", ".join(f"{l} ×{m:.2f}" for l, m in res["applied"]) + '</div></details>')
     h.append("</form>")
     if watching:
@@ -566,11 +564,13 @@ async function liveCalc(){
   $('v_verdict').textContent=v.verdict; $('v_verdict').className='v '+cls;
   $('s_verdict').textContent=v.short||'';
   $('offerbtn').disabled=!(v.verdict==='TAKE'||v.verdict==='OFFER');
-  $('v_min').textContent=v.min_price.toFixed(2); $('s_min').textContent='fair '+v.fair.toFixed(2)+(v.market_p?' · market '+(1/v.market_p).toFixed(2)+' · our thesis '+(v.thesis_pts>=0?'+':'')+v.thesis_pts.toFixed(1)+' pts':' · no market yet, model only');
+  const yes=(v.verdict==='TAKE'||v.verdict==='OFFER');
+  $('v_min').textContent=v.verdict==='WAIT'?'-':(yes?'YES':'NO'); $('v_min').className='v '+(v.verdict==='WAIT'?'wait':(yes?'bet':'nobet'));
+  $('s_min').textContent=yes?('we offer at '+v.min_price.toFixed(2)+' or better'):(v.verdict==='WAIT'?'at half-time':'');
   $('v_p').textContent=(v.p*100).toFixed(0)+'%'; $('s_p').textContent='exp. goals '+v.lam.toFixed(2)+' rest of match';
   const wx=last&&last.weather;
   $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
-    ' · fair O0.5 '+(1/v.p_over05).toFixed(2)+' · O2.5 '+(1/d[3]).toFixed(2)+(v.price?'<br>Edge at '+v.price.toFixed(2)+': '+v.edge_pp.toFixed(1)+' pts':'')+
+    ''+
     (wx?'<br>Weather: '+wx.town+' '+wx.temp_c+'°C, rain 3h '+wx.rain_3h_mm+'mm / 24h '+wx.rain_24h_mm+'mm, wind '+wx.wind_kmh+' km/h (gusts '+wx.gust_kmh+') → '+wx.suggest+' ('+wx.why+')':'')+
     '<br>Your signals pointing to goals ('+(v.themes||[]).length+' themes): '+((v.signals||[]).join(', ')||'none')+
     '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(3)).join(', ')+
