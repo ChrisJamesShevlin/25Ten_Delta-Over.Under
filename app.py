@@ -136,7 +136,7 @@ def order():
     minute = st.get("minute_2h") or 0
     res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
                          o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0)
-    if res["verdict"] != "BET":
+    if res["verdict"] == "NO BET":
         return jsonify({"ok": False, "msg": "verdict is NO BET: " + "; ".join(res["reasons"])})
     if st.get("score") not in (None, "", "0-0") or st.get("phase") in ("first_half", "not_started"):
         return jsonify({"ok": False, "msg": "only at half-time or early 2nd half, with the score 0-0"})
@@ -260,7 +260,7 @@ def form_html(f, res):
     h.append('<button name="action" value="calc">Calculate</button></div>')
 
     if res:
-        cls = "bet" if res["verdict"] == "BET" else "nobet"
+        cls = "nobet" if res["verdict"] == "NO BET" else "bet"
         h.append('<div class="card">')
         h.append(f'<div class="big {cls}">{res["verdict"]}</div>')
         if res["reasons"]:
@@ -335,8 +335,8 @@ async function liveCalc(){
   const f=document.querySelector('form[action="/"]'); const box=document.getElementById('verdict'); if(!f||!box) return;
   const r=await fetch('/calc',{method:'POST',body:new FormData(f)}); const v=await r.json(); if(v.error) return;
   const d=v.dist||[0,0,0,0];
-  const ob=document.getElementById('offerbtn'); if(ob) ob.disabled = v.verdict!=='BET';
-  box.innerHTML='<span class="big '+(v.verdict==='BET'?'bet':'nobet')+'">'+v.verdict+'</span> '+
+  const ob=document.getElementById('offerbtn'); if(ob) ob.disabled = v.verdict==='NO BET';
+  box.innerHTML='<span class="big '+(v.verdict==='NO BET'?'nobet':'bet')+'">'+v.verdict+'</span> '+
     (v.reasons&&v.reasons.length?'<span class=muted>'+v.reasons.join('; ')+'</span>':'')+
     '<br>Our Over 1.5: '+(v.p*100).toFixed(1)+'% · fair <b>'+v.fair.toFixed(2)+'</b> · minimum to take <b>'+v.min_price.toFixed(2)+'</b>'+
     (v.price?' · Betfair back <b>'+v.price.toFixed(2)+'</b> · edge '+v.edge_pp.toFixed(1)+' pts':'')+

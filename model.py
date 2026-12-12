@@ -111,11 +111,19 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         reasons.append("tempo below 3")
     if minute > CONFIG["max_minute"]:
         reasons.append(f"more than {CONFIG['max_minute']} min after the restart")
-    if price is None:
-        reasons.append("no price entered")
-    elif price < out["min_price"]:
-        reasons.append(f"price {price:.2f} below minimum {out['min_price']:.2f}")
-    out["verdict"] = "NO BET" if reasons else "BET"
+    # We OFFER our own price (resting order), so a market price below our minimum
+    # is not a reason to skip: it just means the offer has to wait for a layer.
+    if reasons:
+        verdict = "NO BET"
+    elif price is not None and price >= out["min_price"]:
+        verdict = "TAKE"      # market already at/above our minimum: likely to match
+        reasons = [f"market back {price:.2f} is at or above our minimum {out['min_price']:.2f}"]
+    else:
+        verdict = "OFFER"     # rest at our price and see if it is matched by the cut-off
+        reasons = [(f"market back {price:.2f} is below our minimum {out['min_price']:.2f}: offer at "
+                    f"{out['min_price']:.2f} or better and wait for a layer") if price is not None
+                   else f"no market price yet: offer at {out['min_price']:.2f} or better"]
+    out["verdict"] = verdict
     out["reasons"] = reasons
     if price is not None:
         out["edge_pp"] = (p - 1 / price) * 100
