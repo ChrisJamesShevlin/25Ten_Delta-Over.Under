@@ -1,4 +1,2 @@
 .env
-reads_log.csv
 __pycache__/
-orders_log.csv

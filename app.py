@@ -701,6 +701,39 @@ def summary():
     return render_template_string(PAGE, body="".join(h))
 
 
+BACKUP_SECONDS = 1800
+BACKUP_FILES = ["reads_log.csv", "orders_log.csv"]
+
+
+def _backup_logs():
+    """Commit + push ONLY the two log files to the private GitHub repo if they changed. Returns a short status."""
+    import subprocess
+    here = Path(__file__).parent
+    files = [f for f in BACKUP_FILES if (here / f).exists()]
+    if not files:
+        return "no logs yet"
+    git = lambda *a: subprocess.run(["git", *a], cwd=here, capture_output=True, text=True, timeout=120)
+    if not git("status", "--porcelain", "--", *files).stdout.strip():
+        return "nothing new"
+    git("add", "--", *files)
+    r = git("commit", "-m", f"Log backup {datetime.now():%Y-%m-%d %H:%M}", "--", *files)
+    if r.returncode != 0:
+        return "commit failed: " + (r.stderr or r.stdout)[-200:]
+    r = git("push", "-q")
+    return "pushed" if r.returncode == 0 else "push failed: " + r.stderr[-200:]
+
+
+def _backup_loop():
+    while True:
+        time.sleep(BACKUP_SECONDS)
+        try:
+            with LOG_LOCK:
+                print("log backup:", _backup_logs(), flush=True)
+        except Exception as e:
+            print("log backup:", type(e).__name__, e, flush=True)
+
+
 if __name__ == "__main__":
     threading.Thread(target=_result_loop, daemon=True).start()
+    threading.Thread(target=_backup_loop, daemon=True).start()
     app.run(host="127.0.0.1", port=8060, debug=False)
