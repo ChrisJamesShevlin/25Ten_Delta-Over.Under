@@ -86,6 +86,11 @@ def first_half_stats(mid):
         finally:
             b.close()
 
+    return _parse_stats(lines)
+
+
+def _parse_stats(lines):
+    """Stats-tab text lines (home value, label, away value) -> {<stem>_home, <stem>_away}. One parser for both callers."""
     out = {}
     for i, line in enumerate(lines[1:-1], start=1):
         if line in STAT_MAP and STAT_MAP[line] + "_home" not in out:
@@ -165,12 +170,7 @@ def match_state(mid):
                 pg.goto(url, wait_until="domcontentloaded", timeout=30000)
                 pg.wait_for_timeout(3000)
                 lines = [x.strip() for x in pg.locator("body").inner_text().split("\n") if x.strip()]
-                for i, line in enumerate(lines[1:-1], start=1):
-                    if line in STAT_MAP and STAT_MAP[line][0] not in stats:
-                        field, how = STAT_MAP[line]
-                        h, a = _num(lines[i - 1]), _num(lines[i + 1])
-                        if h is not None and a is not None:
-                            stats[field] = round(h + a, 2) if how == "sum" else h
+                stats = _parse_stats(lines)
         finally:
             b.close()
 
