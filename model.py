@@ -185,6 +185,10 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         reasons.append("tempo 1 (slow): no bet")
     if minute > CONFIG["max_minute"]:
         reasons.append(f"more than {CONFIG['max_minute']} min after the restart")
+    need = CONFIG.get("anchor", {}).get("min_thesis_pts", 2.0)
+    if not reasons and out["thesis_pts"] < need:
+        vs = "the market" if out["market_p"] is not None else "an average read"
+        reasons.append(f"our thesis is {out['thesis_pts']:+.1f} pts vs {vs}; a bet needs at least +{need:.0f} pts")
     # We OFFER our own price (resting order), so a market price below our minimum
     # is not a reason to skip: it just means the offer has to wait for a layer.
     if reasons:

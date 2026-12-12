@@ -352,7 +352,7 @@
   "red_card": 1.05
  },
  "first_half_stats": {
-  "_note": "Weights in use = OUR JUDGEMENT (judgement_per_unit, log-odds per unit vs the mean), chosen 2026-12-12 at the user's request. The data (1,005 HT 0-0 games, ridge fit) put them near 0: see measured_per_sd. Combined stat effect capped at +/- max_shift log-odds. Edit judgement_per_unit and weight_per_sd (= per_unit * sd) to tweak; refit from the log later.",
+  "_note": "Weights in use = OUR JUDGEMENT (judgement_per_unit, log-odds per unit vs the mean), chosen 2026-12-12 at the user's request. The data (1,005 HT 0-0 games, ridge fit) put them near 0: see measured_per_sd. Combined stat effect capped at +/- max_shift log-odds. Edit judgement_per_unit and weight_per_sd (= per_unit * sd) to tweak; refit from the log later. max_shift 0.28 (2026-12-12): puts a clearly busy/dead half on a par with a tempo 3/1 read.",
   "weights": {
    "xg": {
     "label": "First-half xG (both)",
@@ -463,12 +463,13 @@
     "judgement_per_unit": 0.1
    }
   },
-  "max_shift": 0.12
+  "max_shift": 0.28
  },
  "anchor": {
-  "_note": "Fair chance = Betfair Over 1.5 implied chance (mid of back/lay) + our thesis (stats + tempo + reads + red cards, as a log-odds shift vs the same match with an average read), capped at +/- max_total_shift (0.25 = about +/-6 pts). No Betfair price: falls back to the model. thesis_weight scales the whole thesis before the cap (0.5: one strong input ~3 pts, everything agreeing ~6 pts).",
+  "_note": "Fair chance = Betfair Over 1.5 implied chance (mid of back/lay) + our thesis (stats + tempo + reads + red cards, as a log-odds shift vs the same match with an average read), capped at +/- max_total_shift (0.25 = about +/-6 pts). No Betfair price: falls back to the model. thesis_weight scales the whole thesis before the cap (0.5: one strong input ~3 pts, everything agreeing ~6 pts). min_thesis_pts: our fair chance must beat the market by at least this many points, else NO BET.",
   "use_market": true,
   "max_total_shift": 0.25,
-  "thesis_weight": 0.5
+  "thesis_weight": 0.5,
+  "min_thesis_pts": 2.0
  }
 }

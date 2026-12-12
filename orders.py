@@ -153,6 +153,17 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
             res = model.evaluate(inputs["league"], minute, inputs["tempo"], inputs["reads"], bb, inputs.get("pre_o25"),
                                  inputs.get("red_cards", 0), inputs.get("stats"), bl)
             floor = res["min_price"]
+            if res["verdict"] == "NO BET":
+                reason = "verdict turned NO BET: " + "; ".join(res["reasons"])
+                if bet_id and not dry:
+                    try:
+                        betfair_api.cancel_order(market_id, bet_id)
+                    except Exception as e:
+                        reason += f" (cancel error: {e})"
+                    matched, _, _, avg = _order_state(market_id, bet_id)
+                    record(matched, avg)
+                finish("cancelled" if o["matched"] == 0 else "part-matched, rest cancelled", reason)
+                return
             elapsed = time.time() - t0
             frac = min(1.0, elapsed / OCFG["ramp_seconds"])
             if m2 is not None and m2 >= OCFG["ramp_end_minute"]:
