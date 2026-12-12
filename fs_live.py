@@ -14,19 +14,19 @@ from playwright.sync_api import sync_playwright
 LEAGUES = {"E0": "premier-league", "E1": "championship", "E2": "league-one", "E3": "league-two"}
 
 # Flashscore label -> (app field, how to combine home/away)
-STAT_MAP = {
-    "Expected goals (xG)": ("xg_total", "sum"),
-    "xG on target (xGOT)": ("xgot_total", "sum"),
-    "Total shots": ("shots_total", "sum"),
-    "Shots on target": ("sot_total", "sum"),
-    "Big chances": ("big_chances_total", "sum"),
-    "Touches in opposition box": ("box_touches_total", "sum"),
-    "Corner kicks": ("corners_total", "sum"),
-    "Fouls": ("fouls_total", "sum"),
-    "Errors leading to shot": ("errors_to_shot_total", "sum"),
-    "Ball possession": ("possession_home", "home"),
-    "Yellow cards": ("bookings_total", "sum"),
-    "Red cards": ("red_cards_total", "sum"),
+STAT_MAP = {                      # Flashscore label -> field stem; each gives <stem>_home and <stem>_away
+    "Expected goals (xG)": "xg",
+    "xG on target (xGOT)": "xgot",
+    "Total shots": "shots",
+    "Shots on target": "sot",
+    "Big chances": "big_chances",
+    "Touches in opposition box": "box_touches",
+    "Corner kicks": "corners",
+    "Fouls": "fouls",
+    "Errors leading to shot": "errors_to_shot",
+    "Ball possession": "possession",
+    "Yellow cards": "bookings",
+    "Red cards": "red_cards",
 }
 
 
@@ -88,12 +88,12 @@ def first_half_stats(mid):
 
     out = {}
     for i, line in enumerate(lines[1:-1], start=1):
-        if line in STAT_MAP and STAT_MAP[line][0] not in out:
-            field, how = STAT_MAP[line]
+        if line in STAT_MAP and STAT_MAP[line] + "_home" not in out:
+            stem = STAT_MAP[line]
             h, a = _num(lines[i - 1]), _num(lines[i + 1])
             if h is None or a is None:
                 continue
-            out[field] = round(h + a, 2) if how == "sum" else h
+            out[stem + "_home"], out[stem + "_away"] = h, a
     return out
 
 

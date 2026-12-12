@@ -20,17 +20,16 @@ import orders
 import weather
 
 LOG = Path(__file__).parent / "reads_log.csv"
+# first-half stats, split by team: (stem, label); each stem has _home and _away fields
+STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total shots"), ("sot", "Shots on target"),
+         ("big_chances", "Big chances"), ("box_touches", "Touches in opp. box"), ("corners", "Corners"),
+         ("possession", "Possession %"), ("fouls", "Fouls"), ("bookings", "Bookings"),
+         ("errors_to_shot", "Errors leading to shot"), ("red_cards", "Red cards")]
+STAT_FIELDS = [f"{k}_{side}" for k, _ in STATS for side in ("home", "away")]
 FIELDS = ["id", "logged_at", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25",
-          "xg_total", "sot_total", "shots_total", "possession_home", "corners_total", "bookings_total",
-          "xgot_total", "big_chances_total", "box_touches_total", "fouls_total", "errors_to_shot_total", "red_cards_total",
+          *STAT_FIELDS,
           "price", "model_p", "fair", "min_price", "check_price", "verdict", "bet", "stake",
           "notes", "final_goals", "result"]
-STATS = [("xg_total", "First-half xG (both teams)"), ("sot_total", "Shots on target (both)"),
-         ("shots_total", "Total shots (both)"), ("possession_home", "Home possession %"),
-         ("corners_total", "Corners (both)"), ("bookings_total", "Bookings (both)"),
-         ("xgot_total", "xG on target (both)"), ("big_chances_total", "Big chances (both)"),
-         ("box_touches_total", "Touches in opp. box (both)"), ("fouls_total", "Fouls (both)"),
-         ("errors_to_shot_total", "Errors leading to shot (both)"), ("red_cards_total", "Red cards (both)")]
 
 app = Flask(__name__)
 
@@ -218,6 +217,7 @@ a{color:#4fd1c5} h1{font-size:20px;margin:0 0 4px} h2{font-size:17px;margin-top:
 label{display:block;margin:4px 0 2px;color:#999;font-size:12px}
 input,select{background:#222;color:#eee;border:1px solid #3a3a3a;border-radius:4px;padding:6px;width:100%;box-sizing:border-box}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 12px}
+.pair{display:flex;gap:6px} .pair input{min-width:0}
 .row,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .bar{margin:6px 0 12px} .bar form{margin:0}
 .grow{flex:1} .row select{flex:1;width:auto}
 label.inline{display:flex;gap:6px;align-items:center;color:#aaa;font-size:13px;margin:0} label.inline input{width:80px}
@@ -306,23 +306,29 @@ def form_html(f, res):
         for k, v in cfg["tempo"].items()) + '</div>')
     h.append('<div class="sec">Your reads <span class="muted">(what Flashscore can&#39;t see)</span></div><div class="grid4">')
     chosen = set(f.get("reads", []))
-    for g in cfg["read_groups"]:
+    def read_select(g):
         opts = "".join(
             f'<option value="{g["key"]}:{o["key"]}" {"selected" if g["key"] + ":" + o["key"] in chosen else ""}>{o["label"]}</option>'
             for o in g["options"])
-        h.append(f'<div><label>{g["label"]}</label><select name="reads">{opts}</select></div>')
+        return f'<div><label>{g["label"]}</label><select name="reads">{opts}</select></div>'
+    for g in cfg["read_groups"]:
+        if g["key"] != "weather":
+            h.append(read_select(g))
     h.append('</div></div>')
 
     h.append(f'<details class="card" {"" if watching else "open"}><summary>Match inputs and first-half stats'
              f'{" (filled automatically)" if watching else ""}</summary><div class="grid4">')
     h.append('<div><label>League</label><select name="league">' + "".join(
         f'<option value="{k}" {_sel(f, "league", k)}>{v["name"]}</option>' for k, v in cfg["leagues"].items()) + "</select></div>")
+    h.extend(read_select(g) for g in cfg["read_groups"] if g["key"] == "weather")
     for k, lab, typ in [("home", "Home", "text"), ("away", "Away", "text"), ("minute", "Minutes into 2nd half", "number"),
                         ("pre_o25", "Pre-match Over 2.5", "number"), ("price", "Over 1.5 back price", "number")]:
         h.append(f'<div><label>{lab}</label><input name="{k}" type="{typ}" step="0.01" '
                  f'value="{f.get(k, "0" if k == "minute" else "")}"></div>')
     for k, lab in STATS:
-        h.append(f'<div><label>{lab}</label><input name="{k}" type="number" step="0.01" value="{f.get(k, "")}"></div>')
+        h.append(f'<div><label>{lab} <span class="muted">home / away</span></label><div class="pair">'
+                 f'<input name="{k}_home" type="number" step="0.01" value="{f.get(k + "_home", "")}">'
+                 f'<input name="{k}_away" type="number" step="0.01" value="{f.get(k + "_away", "")}"></div></div>')
     h.append(f'</div><label>Notes</label><input name="notes" value="{f.get("notes", "")}"></details>')
 
     h.append('<div class="row"><input type="hidden" name="bet" id="betflag" value="no">'
@@ -377,7 +383,7 @@ async function poll(){
     if(w) chips.push(w.temp_c+'°C · '+w.suggest+(weatherTouched?' (yours)':''));
     if(o15) chips.push('£'+(o15.matched/1000).toFixed(1)+'k matched');
     if(d.pre_o25) chips.push('pre-match O2.5 '+d.pre_o25+(d.pre_o25_source?' ('+d.pre_o25_source+')':''));
-    if(s&&s.stats&&s.stats.xg_total!==undefined) chips.push('1st-half xG '+s.stats.xg_total);
+    if(s&&s.stats&&s.stats.xg_home!==undefined) chips.push('1st-half xG '+s.stats.xg_home+' / '+s.stats.xg_away);
     if(d.updated) chips.push('updated '+d.updated);
     if(d.error||d.bf_error) chips.push('<span class=warn>'+(d.error||d.bf_error)+'</span>');
     $('chips').innerHTML=chips.map(c=>'<span class=chip>'+c+'</span>').join('');
@@ -422,8 +428,9 @@ poll(); setInterval(poll,10000);
 
 def parse_form():
     f = request.form
-    data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "pre_o25", "notes", "bet", "stake"] + [s for s, _ in STATS]}
+    data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "pre_o25", "notes", "bet", "stake"] + STAT_FIELDS}
     data["reads"] = f.getlist("reads")
+    data["red_cards_total"] = (num(data["red_cards_home"]) or 0) + (num(data["red_cards_away"]) or 0)
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
                          data["reads"], num(data["price"]), num(data["pre_o25"]),
                          num(data.get("red_cards_total")) or 0)
@@ -443,7 +450,7 @@ def index():
             "mid": data["mid"],
             "league": data["league"], "home": data["home"], "away": data["away"],
             "minute": data["minute"], "tempo": data["tempo"], "reads": "|".join(data["reads"]), "pre_o25": data["pre_o25"],
-            **{s: data[s] for s, _ in STATS},
+            **{s: data[s] for s in STAT_FIELDS},
             "price": data["price"], "model_p": f'{res["p"]:.4f}', "fair": f'{res["fair"]:.2f}',
             "min_price": f'{res["min_price"]:.2f}', "check_price": f'{res["check_price"]:.2f}',
             "verdict": res["verdict"], "bet": data["bet"], "stake": data["stake"],
