@@ -1,0 +1,109 @@
+"""Half-time 0-0 Over 1.5 model.
+
+Only the league base rates and the clock maths are measured. Every read
+adjustment in config.json is a PROVISIONAL guess until it is refitted from
+the user's own log (about 100 logged games).
+
+Method (plain Poisson; tested 2026-12-12 against zero-inflated Poisson on 4,240 HT 0-0
+games: ZIP found 0% extra zeros, Poisson fits each goal count within ~1 point): the league base rate P(2+ second-half goals | 0-0 at HT) is turned
+into a Poisson goal rate for the second half. Read adjustments multiply that
+rate, the clock scales it by the time left, and the result is turned back
+into a probability.
+"""
+import json
+import math
+from pathlib import Path
+
+CONFIG = json.loads((Path(__file__).parent / "config.json").read_text())
+COMMISSION = CONFIG["commission"]
+HALF_MINUTES = 45  # matches the brackets agreed in chat (slightly conservative)
+
+
+def p_two_plus(rate):
+    return 1 - math.exp(-rate) * (1 + rate)
+
+
+def p_one_plus(rate):
+    return 1 - math.exp(-rate)
+
+
+def rate_from_p2(p):
+    lo, hi = 0.001, 10.0
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if p_two_plus(mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def break_even(p):
+    """Lowest back price that breaks even after commission."""
+    return 1 + (1 - p) / (p * (1 - COMMISSION))
+
+
+def start_p2(league, pre_o25=None):
+    """Chance of 2+ second-half goals at the restart for an average read.
+    Uses the pre-match Over 2.5 price when given (measured fit), else the league base rate."""
+    if not pre_o25 or pre_o25 <= 1.01:
+        return CONFIG["leagues"][league]["p2"], "league average"
+    q = min(max(1 / pre_o25, 0.15), 0.90)
+    fit = CONFIG["pre_match_o25"]
+    z = fit["intercepts"][league] + fit["slope"] * math.log(q / (1 - q))
+    return 1 / (1 + math.exp(-z)), f"pre-match Over 2.5 at {pre_o25:.2f}"
+
+
+def evaluate(league, minute, tempo, reads, price=None, pre_o25=None):
+    """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
+    tempo: 1-3; reads: list of read keys switched on; price: Over 1.5 price on offer;
+    pre_o25: pre-match Over 2.5 price (optional)."""
+    lg = CONFIG["leagues"][league]
+    p2_start, start_source = start_p2(league, pre_o25)
+    base_rate = rate_from_p2(p2_start)
+
+    mult = CONFIG["tempo"][str(tempo)]["mult"]
+    applied = [(CONFIG["tempo"][str(tempo)]["label"], CONFIG["tempo"][str(tempo)]["mult"])]
+    for k in reads:
+        r = CONFIG["reads"][k]
+        mult *= r["mult"]
+        applied.append((r["label"], r["mult"]))
+
+    left = max(HALF_MINUTES - minute, 0) / HALF_MINUTES
+    rate = base_rate * mult * left
+    p = p_two_plus(rate)
+    base_now = p_two_plus(base_rate * left)
+
+    out = {
+        "league": lg["name"],
+        "base_p": p2_start,
+        "start_source": start_source,
+        "base_now": base_now,
+        "check_price": break_even(base_now),   # break-even for an average 0-0 at this minute
+        "p": p,
+        "fair": 1 / p if p > 0 else float("inf"),
+        "min_price": break_even(p) if p > 0 else float("inf"),
+        "p_over05": p_one_plus(rate),
+        "lam": rate,   # expected goals for the rest of the match (Poisson)
+        "dist": [math.exp(-rate), rate * math.exp(-rate), rate ** 2 / 2 * math.exp(-rate),
+                 1 - math.exp(-rate) * (1 + rate + rate ** 2 / 2)],   # P(0), P(1), P(2), P(3+)
+        "applied": applied,
+        "price": price,
+    }
+
+    reasons = []
+    if tempo < 3:
+        reasons.append("tempo below 3")
+    if minute > CONFIG["max_minute"]:
+        reasons.append(f"more than {CONFIG['max_minute']} min after the restart")
+    if price is None:
+        reasons.append("no price entered")
+    elif price < out["min_price"]:
+        reasons.append(f"price {price:.2f} below minimum {out['min_price']:.2f}")
+    out["verdict"] = "NO BET" if reasons else "BET"
+    out["reasons"] = reasons
+    if price is not None:
+        out["edge_pp"] = (p - 1 / price) * 100
+        out["ev_pct"] = (p * (price - 1) * (1 - COMMISSION) - (1 - p)) * 100
+        out["above_check"] = price > out["check_price"]
+    return out
