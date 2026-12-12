@@ -416,17 +416,17 @@
    },
    "yc": {
     "label": "Yellow cards (both)",
-    "weight_per_sd": 0.0,
+    "weight_per_sd": 0.024,
     "mean": 1.5,
     "sd": 1.2,
-    "note": "not fitted yet: weight 0 = no effect; set by hand or refit from your log"
+    "note": "GUESS, not fitted: +0.02 log-odds per card; refit from your log"
    },
    "err": {
     "label": "Errors leading to shot (both)",
-    "weight_per_sd": 0.0,
+    "weight_per_sd": 0.036,
     "mean": 0.3,
     "sd": 0.6,
-    "note": "not fitted yet: weight 0 = no effect; set by hand or refit from your log"
+    "note": "GUESS, not fitted: +0.06 log-odds per error; refit from your log"
    }
   }
  }

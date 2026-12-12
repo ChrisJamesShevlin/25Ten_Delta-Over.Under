@@ -20,8 +20,8 @@ FEATURES = {
     "fouls": "Fouls (both)", "poss_gap": "Possession gap (pts)", "xg_gap": "xG gap between teams",
     "xgot": "xG on target (both)",
 }
-# captured live but no historical data yet: kept in the model at weight 0 (no effect) until your log refits them
-UNFITTED = {"yc": ("Yellow cards (both)", 1.5, 1.2), "err": ("Errors leading to shot (both)", 0.3, 0.6)}
+# captured live but no historical data yet: BEST GUESSES (label, mean, sd, log-odds per unit) until your log refits them
+UNFITTED = {"yc": ("Yellow cards (both)", 1.5, 1.2, 0.02), "err": ("Errors leading to shot (both)", 0.3, 0.6, 0.06)}
 
 
 def offset(cfg, lg, q):
@@ -69,8 +69,9 @@ def main(path, write=False):
          for c, bi in zip(cols, b)}
     for c, v in w.items():
         print(f"  {v['label']:28} weight {v['weight_per_sd']:+.4f} per SD (SD {v['sd']}, mean {v['mean']})")
-    for c, (lab, mu, sdv) in UNFITTED.items():
-        w[c] = {"label": lab, "weight_per_sd": 0.0, "mean": mu, "sd": sdv, "note": "not fitted yet: weight 0 = no effect; set by hand or refit from your log"}
+    for c, (lab, mu, sdv, per_unit) in UNFITTED.items():
+        w[c] = {"label": lab, "weight_per_sd": round(per_unit * sdv, 4), "mean": mu, "sd": sdv,
+                "note": f"GUESS, not fitted: {per_unit:+.2f} log-odds per unit; refit from your log"}
     if write:
         cfg["first_half_stats"] = {
             "_note": f"MEASURED, ridge-shrunk (lambda {lam}, 5-fold CV) on {len(d)} HT 0-0 games, E0-E3 2024/25-2025/26, "
