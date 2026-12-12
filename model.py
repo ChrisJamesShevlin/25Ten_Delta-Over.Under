@@ -181,8 +181,8 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
     }
 
     reasons = []
-    if tempo < 3:
-        reasons.append("tempo below 3")
+    if tempo < 2:
+        reasons.append("tempo 1 (slow): no bet")
     if minute > CONFIG["max_minute"]:
         reasons.append(f"more than {CONFIG['max_minute']} min after the restart")
     # We OFFER our own price (resting order), so a market price below our minimum

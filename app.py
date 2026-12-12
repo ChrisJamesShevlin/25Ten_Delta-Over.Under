@@ -117,7 +117,7 @@ def _auto_log(mid, force=False):
     """One log row per watched HT 0-0 match, kept up to date until the betting window closes.
 
     Written for EVERY such match, rated or not, bet or not: the passes are the control group that
-    tells whether your tempo-3 reads beat the rest. The final score is filled in later by _result_loop."""
+    tells whether your tempo 2-3 reads beat the rest. The final score is filled in later by _result_loop."""
     st = WATCH.get("state") or {}
     inp = WATCH.get("inputs") or {"tempo": "", "reads": [], "notes": ""}
     if WATCH.get("mid") != mid:
@@ -615,7 +615,7 @@ def results():
 @app.route("/summary")
 def summary():
     rows = [r for r in read_log() if r["final_goals"] != ""]
-    h = [f'<h2>Settled reads: {len(rows)}</h2><p class="muted">Judge nothing before about 100 tempo-3 games. '
+    h = [f'<h2>Settled reads: {len(rows)}</h2><p class="muted">Judge nothing before about 100 rated games. '
          'SE = standard error of the hit rate.</p><table><tr><th>Group</th><th>n</th><th>Hit rate</th><th>SE</th>'
          '<th>Model said</th><th>Price said</th><th>P&amp;L per £1 (bets only)</th></tr>']
 
