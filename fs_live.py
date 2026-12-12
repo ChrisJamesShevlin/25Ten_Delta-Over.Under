@@ -116,6 +116,14 @@ def match_state(mid):
             score = "".join(txt(".detailScore__wrapper").split())
             home = txt(".duelParticipant__home")
             away = txt(".duelParticipant__away")
+            venue, venue_town = "", ""
+            body = [x.strip() for x in pg.locator("body").inner_text().split("\n") if x.strip()]
+            if "VENUE:" in body:
+                i = body.index("VENUE:")
+                venue = body[i + 1] if i + 1 < len(body) else ""
+                nxt = body[i + 2] if i + 2 < len(body) else ""
+                m_town = re.fullmatch(r"\((.+)\)", nxt)
+                venue_town = m_town.group(1) if m_town else venue
             hrefs = pg.eval_on_selector_all("a[href]", "els=>els.map(e=>e.getAttribute('href'))")
             stats_links = [h for h in hrefs if h and "/summary/stats/" in h]
             stats = {}
@@ -144,7 +152,8 @@ def match_state(mid):
              "finished" if "FINISHED" in up or "AFTER" in up else
              "not_started" if not score or score == "-" else "other")
     return {"mid": mid, "status": status, "phase": phase, "score": score, "home": home.split("\n")[0],
-            "away": away.split("\n")[0], "minute_2h": minute_2h, "stats": stats}
+            "away": away.split("\n")[0], "minute_2h": minute_2h, "stats": stats,
+            "venue": venue, "venue_town": venue_town}
 
 
 if __name__ == "__main__":

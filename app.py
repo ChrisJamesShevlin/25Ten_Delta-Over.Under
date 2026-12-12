@@ -17,6 +17,7 @@ import model
 import fs_live
 import bf_live
 import orders
+import weather
 
 LOG = Path(__file__).parent / "reads_log.csv"
 FIELDS = ["id", "logged_at", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25",
@@ -36,16 +37,26 @@ app = Flask(__name__)
 # ---- Flashscore fixtures + live watcher -------------------------------------
 FIXTURES = {"loaded_at": None, "matches": [], "error": ""}
 WATCH = {"mid": None, "league": None, "state": None, "updated": None, "error": "", "stop": False,
-         "bf": None, "bf_error": "", "pre_o25": None, "markets": {}}
+         "bf": None, "bf_error": "", "pre_o25": None, "markets": {},
+         "weather": None, "weather_error": ""}
+WEATHER_EVERY_SECONDS = 600
 BF_POLL_SECONDS = 10
 POLL_SECONDS = 60
 
 
 def _watch_loop(mid):
+    last_weather = 0
     while WATCH["mid"] == mid and not WATCH["stop"]:
         try:
             st = fs_live.match_state(mid)
             WATCH.update(state=st, updated=datetime.now().strftime("%H:%M:%S"), error="")
+            if st.get("venue_town") and time.time() - last_weather > WEATHER_EVERY_SECONDS:
+                try:
+                    w = weather.for_venue(st["venue_town"])
+                    WATCH.update(weather=w, weather_error="" if w else f'no location found for {st["venue_town"]}')
+                except Exception as e:
+                    WATCH.update(weather_error=f"{type(e).__name__}: {e}"[:150])
+                last_weather = time.time()
             m2 = st.get("minute_2h")
             if st["phase"] == "finished" or (m2 is not None and m2 > model.CONFIG["max_minute"] + 2):
                 break   # past the betting window: stop polling
@@ -92,7 +103,7 @@ def watch():
     match = next((m for m in FIXTURES["matches"] if m["mid"] == mid), None)
     if match:
         WATCH.update(mid=mid, league=match["league"], state=None, updated=None, error="", stop=False,
-                     bf=None, bf_error="", pre_o25=None, markets={})
+                     bf=None, bf_error="", pre_o25=None, markets={}, weather=None, weather_error="")
         threading.Thread(target=_watch_loop, args=(mid,), daemon=True).start()
         threading.Thread(target=_betfair_loop, args=(mid, match["home"], match["away"]), daemon=True).start()
     return redirect("/")
@@ -106,7 +117,7 @@ def unwatch():
 
 @app.get("/state")
 def state():
-    out = {k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25")}
+    out = {k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25", "weather", "weather_error")}
     o = orders.ORDERS.get(WATCH["mid"])
     out["order"] = {k: v for k, v in o.items() if k not in ("cancel_requested", "posted")} if o else None
     out["order_mode"] = "DRY RUN" if orders.OCFG["dry_run"] else "LIVE" 
@@ -215,6 +226,7 @@ def form_html(f, res):
     if WATCH["mid"]:
         h.append('<div id="live" class="muted">Watching... first update in a few seconds</div>'
                  '<div id="bfline" class="muted" style="margin-top:6px">Betfair: loading...</div>'
+                 '<div id="wxline" class="muted" style="margin-top:6px">Weather: waiting for the venue...</div>'
                  '<div id="verdict" class="card" style="margin-top:10px">Live verdict appears here</div>'
                  f'<div class="card"><div class="grid"><div><label>Stake £ (min £1, max £{orders.OCFG["max_stake"]:.0f})</label>'
                  f'<input id="stakebox" type="number" step="0.5" min="1" max="{orders.OCFG["max_stake"]}" value="{orders.OCFG["stake"]:.2f}"></div></div>'
@@ -307,9 +319,18 @@ async function poll(){
     const ol=document.getElementById('orderline'); const o=d.order;
     if(ol) ol.innerHTML = o ? ('<b>'+o.mode+'</b> · '+o.status+(o.price?' · our price '+o.price:'')+(o.min_price?' · floor '+o.min_price:'')+
         ' · matched £'+(o.matched||0).toFixed(2)+' of £'+o.stake.toFixed(2)+(o.note?' · '+o.note:'')) : 'No order.';
+    const w=d.weather; const wx=document.getElementById('wxline');
+    if(wx) wx.innerHTML = w ? ('Weather at '+((s&&s.venue)||'')+' ('+w.town+', '+w.at+'): '+w.temp_c+'°C · rain now '+w.rain_now_mm+
+        'mm, 3h '+w.rain_3h_mm+'mm, 24h '+w.rain_24h_mm+'mm · wind '+w.wind_kmh+' km/h, gusts '+w.gust_kmh+
+        ' → suggests <b>'+w.suggest+'</b> ('+w.why+')'+(weatherTouched?' · <span class=warn>you set the dropdown yourself, not overwritten</span>':'')) :
+        ('Weather: '+(d.weather_error||'waiting for the venue...'));
+    const wsel=[...document.querySelectorAll('select[name=reads]')].find(x=>x.options[0].value.startsWith('weather:'));
+    if(w && wsel && !weatherTouched) wsel.value='weather:'+w.suggest;
     await liveCalc();
   }catch(e){}
 }
+let weatherTouched=false;
+document.addEventListener('change',e=>{ if(e.isTrusted && e.target.name==='reads' && e.target.value.startsWith('weather:')) weatherTouched=true; });
 async function liveCalc(){
   const f=document.querySelector('form[action="/"]'); const box=document.getElementById('verdict'); if(!f||!box) return;
   const r=await fetch('/calc',{method:'POST',body:new FormData(f)}); const v=await r.json(); if(v.error) return;
