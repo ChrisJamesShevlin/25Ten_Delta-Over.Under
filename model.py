@@ -67,7 +67,8 @@ def stat_features(stats):
         return None if h in (None, "") or a in (None, "") else abs(float(h) - float(a))
     return {"xg": tot("xg"), "shots": tot("shots"), "sot": tot("sot"), "corners": tot("corners"),
             "box": tot("box_touches"), "bigch": tot("big_chances"), "fouls": tot("fouls"),
-            "poss_gap": gap("possession"), "xg_gap": gap("xg")}
+            "poss_gap": gap("possession"), "xg_gap": gap("xg"), "xgot": tot("xgot"),
+            "yc": tot("yellow_cards"), "err": tot("errors_to_shot")}
 
 
 def stats_shift(stats):

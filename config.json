@@ -356,37 +356,37 @@
   "weights": {
    "xg": {
     "label": "First-half xG (both)",
-    "weight_per_sd": 0.0123,
+    "weight_per_sd": 0.0121,
     "mean": 0.796,
     "sd": 0.456
    },
    "shots": {
     "label": "Total shots (both)",
-    "weight_per_sd": 0.0062,
+    "weight_per_sd": 0.006,
     "mean": 10.066,
     "sd": 3.546
    },
    "sot": {
     "label": "Shots on target (both)",
-    "weight_per_sd": -0.0034,
+    "weight_per_sd": -0.0037,
     "mean": 2.41,
     "sd": 1.592
    },
    "corners": {
     "label": "Corners (both)",
-    "weight_per_sd": 0.0045,
+    "weight_per_sd": 0.0044,
     "mean": 4.648,
     "sd": 2.255
    },
    "box": {
     "label": "Touches in opp. box (both)",
-    "weight_per_sd": 0.0033,
+    "weight_per_sd": 0.0032,
     "mean": 19.156,
     "sd": 6.363
    },
    "bigch": {
     "label": "Big chances (both)",
-    "weight_per_sd": 0.0036,
+    "weight_per_sd": 0.0035,
     "mean": 1.105,
     "sd": 1.145
    },
@@ -404,9 +404,29 @@
    },
    "xg_gap": {
     "label": "xG gap between teams",
-    "weight_per_sd": -0.0056,
+    "weight_per_sd": -0.0057,
     "mean": 0.367,
     "sd": 0.326
+   },
+   "xgot": {
+    "label": "xG on target (both)",
+    "weight_per_sd": 0.0038,
+    "mean": 0.479,
+    "sd": 0.457
+   },
+   "yc": {
+    "label": "Yellow cards (both)",
+    "weight_per_sd": 0.0,
+    "mean": 1.5,
+    "sd": 1.2,
+    "note": "not fitted yet: weight 0 = no effect; set by hand or refit from your log"
+   },
+   "err": {
+    "label": "Errors leading to shot (both)",
+    "weight_per_sd": 0.0,
+    "mean": 0.3,
+    "sd": 0.6,
+    "note": "not fitted yet: weight 0 = no effect; set by hand or refit from your log"
    }
   }
  }

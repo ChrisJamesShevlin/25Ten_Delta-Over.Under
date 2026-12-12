@@ -89,6 +89,28 @@ def first_half_stats(mid):
     return _parse_stats(lines)
 
 
+INCIDENTS_JS = """()=>[...document.querySelectorAll('.smv__timeBox')].map(t=>{
+  const row=t.closest('[class*=smv__participantRow]')||t.parentElement;
+  return {side: row.className.includes('homeParticipant') ? 'home' : (row.className.includes('awayParticipant') ? 'away' : ''),
+          min: t.textContent.trim(), icons: [...row.querySelectorAll('svg[data-icon]')].map(s=>s.getAttribute('data-icon'))}})"""
+
+
+def first_half_cards(incidents):
+    """Summary-page incidents -> first-half yellow/red cards per side (the 1st-half stats tab has no card rows).
+    A second yellow counts as a red; its earlier yellow is already counted as a yellow."""
+    out = {"yellow_cards_home": 0.0, "yellow_cards_away": 0.0, "red_cards_home": 0.0, "red_cards_away": 0.0}
+    for inc in incidents or []:
+        m = re.match(r"(\d+)", inc.get("min", ""))
+        if not m or int(m.group(1)) > 45 or inc.get("side") not in ("home", "away"):
+            continue
+        for icon in inc.get("icons", []):
+            if icon == "incidents_yellow-card":
+                out["yellow_cards_" + inc["side"]] += 1
+            elif icon.startswith("incidents_red-card"):
+                out["red_cards_" + inc["side"]] += 1
+    return out
+
+
 def _parse_stats(lines):
     """Stats-tab text lines (home value, label, away value) -> {<stem>_home, <stem>_away}. One parser for both callers."""
     out = {}
@@ -99,10 +121,6 @@ def _parse_stats(lines):
             if h is None or a is None:
                 continue
             out[stem + "_home"], out[stem + "_away"] = h, a
-    if out:   # Flashscore drops the card rows entirely until someone is booked: a loaded tab with no row means 0
-        for stem in ("yellow_cards", "red_cards"):
-            for side in ("_home", "_away"):
-                out.setdefault(stem + side, 0.0)
     return out
 
 
@@ -166,6 +184,7 @@ def match_state(mid):
                 nxt = body[i + 2] if i + 2 < len(body) else ""
                 m_town = re.fullmatch(r"\((.+)\)", nxt)
                 venue_town = m_town.group(1) if m_town else venue
+            cards = first_half_cards(pg.evaluate(INCIDENTS_JS))   # summary page = the incidents list
             hrefs = pg.eval_on_selector_all("a[href]", "els=>els.map(e=>e.getAttribute('href'))")
             stats_links = [h for h in hrefs if h and "/summary/stats/" in h]
             stats = {}
@@ -175,6 +194,8 @@ def match_state(mid):
                 pg.wait_for_timeout(3000)
                 lines = [x.strip() for x in pg.locator("body").inner_text().split("\n") if x.strip()]
                 stats = _parse_stats(lines)
+            if stats:
+                stats.update(cards)
         finally:
             b.close()
 
