@@ -156,8 +156,9 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
     base_rate = rate_from_p2(p2_start)
 
     signals = []   # YOUR inputs pointing to goals (stats/red cards never count: the market sees them)
+    theme = lambda key: CONFIG["themes"]["map"].get(key, key)
     if tempo >= 3:
-        signals.append(CONFIG["tempo"][str(tempo)]["label"])
+        signals.append((theme("tempo"), CONFIG["tempo"][str(tempo)]["label"]))
     mult = CONFIG["tempo"][str(tempo)]["mult"]
     applied.append((CONFIG["tempo"][str(tempo)]["label"], CONFIG["tempo"][str(tempo)]["mult"]))
     for k in reads:
@@ -168,7 +169,7 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
             mult *= m
             applied.append((label, m))
         if m > 1.0:
-            signals.append(label)
+            signals.append((theme(k.split(":")[0]), label))
     rt = ratings_from_reads(reads)
     if rt:
         rc = CONFIG["ratings"]
@@ -176,7 +177,7 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         threat = (g("att_home") - g("def_away")) + (g("att_away") - g("def_home"))
         gap = abs(g("mid_home") - g("mid_away"))
         if threat >= CONFIG["anchor"].get("ratings_signal_threat", 2):
-            signals.append(f"team ratings (goal threat {threat:+d})")
+            signals.append((theme("ratings"), f"team ratings (goal threat {threat:+d})"))
         m = math.exp(rc["per_threat_point"] * threat + rc["per_midfield_gap_point"] * gap)
         if m != 1.0:
             mult *= m
@@ -232,7 +233,8 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         "anchor": "Betfair" if market_p is not None else "model (no Betfair price)",
         "stat_detail": [(lab, None if v is None else round(v, 2), round(c, 4)) for lab, v, c in stat_detail],
         "price": price,
-        "signals": signals,
+        "signals": [f"{t}: {lab}" for t, lab in signals],
+        "themes": sorted({t for t, _ in signals}),
     }
 
     reasons = []
@@ -243,9 +245,10 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
     if state not in CONFIG.get("supported_states", ["0-0"]):
         reasons.append(f"half-time score {state} is not covered")
     need_sig = CONFIG.get("anchor", {}).get("min_signals", 1)
-    if not reasons and len(signals) < need_sig:
-        reasons.append(f"only {len(signals)} signal{'' if len(signals) == 1 else 's'} pointing to goals"
-                       f"{' (' + ', '.join(signals) + ')' if signals else ''}; a bet needs a combination of at least {need_sig}")
+    themes = out["themes"]
+    if not reasons and len(themes) < need_sig:
+        reasons.append(f"your signals cover {len(themes)} theme{'' if len(themes) == 1 else 's'}"
+                       f"{' (' + ', '.join(themes) + ')' if themes else ''}; a bet needs signals from at least {need_sig} different themes")
     need = CONFIG.get("anchor", {}).get("min_thesis_pts", 2.0)
     if not reasons and out["thesis_pts"] < need:
         vs = "the market" if out["market_p"] is not None else "an average read"
