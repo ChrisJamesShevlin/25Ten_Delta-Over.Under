@@ -396,7 +396,7 @@ table{border-collapse:collapse;width:100%;font-size:13px} td,th{border-bottom:1p
 .tag.live{background:#9b2c2c;color:#fff}
 </style></head><body>
 <h1>Half-time: 2+ more goals</h1>
-<div class="nav"><a href="/">Live</a> · <a href="/results">Enter results</a> · <a href="/summary">Summary</a></div>
+<div class="nav"><a href="/">Live</a> · <a href="/summary">Summary</a></div>
 {{ body|safe }}
 </body></html>"""
 
@@ -621,7 +621,7 @@ def index():
     if request.form.get("action") == "save" and WATCH["mid"] and data["mid"] == WATCH["mid"]:
         WATCH["inputs"] = {"tempo": data["tempo"], "reads": data["reads"], "notes": data["notes"]}
         _auto_log(WATCH["mid"], force=True)
-        return redirect("/results")
+        return redirect("/")
     if request.form.get("action") == "save":
         rows = read_log()
         rows.append({
@@ -640,7 +640,7 @@ def index():
         })
         with LOG_LOCK:
             write_log(rows)
-        return redirect("/results")
+        return redirect("/")
     return render_template_string(PAGE, body=form_html(data, res))
 
 
