@@ -262,6 +262,10 @@ def unwatch():
 def state():
     out = {k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25", "pre_o25_source", "weather", "weather_error", "ht_score")}
     state_, key, line = _target()
+    cur = (WATCH.get("state") or {}).get("score") or ""
+    if re.fullmatch(r"\d+-\d+", cur):   # display always follows the LIVE score (the bet itself is fixed at the HT score)
+        line = model.line_for(model.norm_state(cur))
+        key = bf_live.market_key(line)
     out.update(line_key=key, line=line, supported=state_ in model.CONFIG["supported_states"] if state_ else None)
     o = orders.ORDERS.get(WATCH["mid"])
     out["order"] = {k: v for k, v in o.items() if k not in ("cancel_requested", "posted")} if o else None

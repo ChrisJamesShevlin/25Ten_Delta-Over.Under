@@ -18,7 +18,8 @@ betfair_api = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(betfair_api)
 
 MARKETS = {"OVER_UNDER_15": "Over 1.5 Goals", "OVER_UNDER_25": "Over 2.5 Goals", "OVER_UNDER_35": "Over 3.5 Goals",
-           "OVER_UNDER_45": "Over 4.5 Goals"}
+           "OVER_UNDER_45": "Over 4.5 Goals", "OVER_UNDER_55": "Over 5.5 Goals", "OVER_UNDER_65": "Over 6.5 Goals",
+           "OVER_UNDER_75": "Over 7.5 Goals"}
 
 
 def market_key(line):
