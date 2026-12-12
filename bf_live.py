@@ -1,15 +1,20 @@
 """Read-only Betfair prices for the HT app.
 
 Reuses the snooker project's betfair_api login (credentials stay in that
-project's gitignored .env, never read here). Only listMarketCatalogue and
-listMarketBook are called: this module cannot place, change or cancel bets.
+project's gitignored .env, never read here). This module itself only calls
+listMarketCatalogue and listMarketBook; order placement lives in orders.py.
 """
+import importlib.util
 import re
 import sys
 from datetime import datetime, timedelta, timezone
 
-sys.path.insert(0, "/home/chris/Documents/Python_Projects/Snooker")
-import betfair_api  # noqa: E402
+# Load ONLY betfair_api.py from the snooker project, by file path. Adding the
+# snooker folder to sys.path would let its app.py / model.py shadow ours.
+_spec = importlib.util.spec_from_file_location(
+    "betfair_api", "/home/chris/Documents/Python_Projects/Snooker/betfair_api.py")
+betfair_api = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(betfair_api)
 
 MARKETS = {"OVER_UNDER_15": "Over 1.5 Goals", "OVER_UNDER_25": "Over 2.5 Goals"}
 

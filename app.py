@@ -1,7 +1,7 @@
 """Half-time 0-0 reads: fair odds for Over 1.5 + a log of every read.
 
 Run:  python3 app.py   then open http://127.0.0.1:8060
-Local only. Places no bets. Reads Flashscore pages (headless browser) and Betfair prices
+Local only. Places bets ONLY via the Offer button, and only when config orders.dry_run is false. Reads Flashscore pages (headless browser) and Betfair prices
 (read-only calls) for the match you pick.
 """
 import csv
@@ -16,6 +16,7 @@ from flask import Flask, request, redirect, render_template_string, jsonify
 import model
 import fs_live
 import bf_live
+import orders
 
 LOG = Path(__file__).parent / "reads_log.csv"
 FIELDS = ["id", "logged_at", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25",
@@ -35,7 +36,7 @@ app = Flask(__name__)
 # ---- Flashscore fixtures + live watcher -------------------------------------
 FIXTURES = {"loaded_at": None, "matches": [], "error": ""}
 WATCH = {"mid": None, "league": None, "state": None, "updated": None, "error": "", "stop": False,
-         "bf": None, "bf_error": "", "pre_o25": None}
+         "bf": None, "bf_error": "", "pre_o25": None, "markets": {}}
 BF_POLL_SECONDS = 10
 POLL_SECONDS = 60
 
@@ -66,7 +67,7 @@ def _betfair_loop(mid, home, away):
                 o25 = px.get("OVER_UNDER_25")
                 if o25 and not o25["inplay"] and o25["back"] and o25["lay"]:
                     WATCH["pre_o25"] = round((o25["back"] + o25["lay"]) / 2, 2)   # frozen at kick-off
-                WATCH.update(bf=px, bf_error="")
+                WATCH.update(bf=px, bf_error="", markets=markets)
             st = WATCH.get("state") or {}
             m2 = st.get("minute_2h")
             if st.get("phase") == "finished" or (m2 is not None and m2 > model.CONFIG["max_minute"] + 2):
@@ -91,7 +92,7 @@ def watch():
     match = next((m for m in FIXTURES["matches"] if m["mid"] == mid), None)
     if match:
         WATCH.update(mid=mid, league=match["league"], state=None, updated=None, error="", stop=False,
-                     bf=None, bf_error="", pre_o25=None)
+                     bf=None, bf_error="", pre_o25=None, markets={})
         threading.Thread(target=_watch_loop, args=(mid,), daemon=True).start()
         threading.Thread(target=_betfair_loop, args=(mid, match["home"], match["away"]), daemon=True).start()
     return redirect("/")
@@ -105,7 +106,44 @@ def unwatch():
 
 @app.get("/state")
 def state():
-    return jsonify({k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25")})
+    out = {k: WATCH[k] for k in ("mid", "league", "state", "updated", "error", "bf", "bf_error", "pre_o25")}
+    o = orders.ORDERS.get(WATCH["mid"])
+    out["order"] = {k: v for k, v in o.items() if k not in ("cancel_requested", "posted")} if o else None
+    out["order_mode"] = "DRY RUN" if orders.OCFG["dry_run"] else "LIVE" 
+    return jsonify(out)
+
+
+@app.post("/order")
+def order():
+    """Offer the bet. Re-checks the verdict server-side with the live Betfair price first."""
+    mid = WATCH["mid"]
+    if not mid:
+        return jsonify({"ok": False, "msg": "not watching a match"})
+    data, _ = parse_form()
+    o15 = (WATCH.get("bf") or {}).get("OVER_UNDER_15") or {}
+    st = WATCH.get("state") or {}
+    minute = st.get("minute_2h") or 0
+    res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
+                         o15.get("back"), num(data["pre_o25"]))
+    if res["verdict"] != "BET":
+        return jsonify({"ok": False, "msg": "verdict is NO BET: " + "; ".join(res["reasons"])})
+    if st.get("score") not in (None, "", "0-0") or st.get("phase") in ("first_half", "not_started"):
+        return jsonify({"ok": False, "msg": "only at half-time or early 2nd half, with the score 0-0"})
+    inputs = {"league": data["league"], "tempo": num(data["tempo"], int) or 2, "reads": data["reads"],
+              "pre_o25": num(data["pre_o25"])}
+    stake = num(request.form.get("order_stake"))
+    if stake is None:
+        return jsonify({"ok": False, "msg": "enter a stake"})
+    ok, msg = orders.start(mid, f'{data["home"]} v {data["away"]}', WATCH.get("markets") or {}, inputs,
+                           lambda: WATCH.get("state") if WATCH["mid"] == mid else {"phase": "finished"}, stake)
+    return jsonify({"ok": ok, "msg": msg})
+
+
+@app.post("/order/cancel")
+def order_cancel():
+    if WATCH["mid"]:
+        orders.cancel(WATCH["mid"])
+    return jsonify({"ok": True})
 
 
 @app.post("/calc")
@@ -178,6 +216,11 @@ def form_html(f, res):
         h.append('<div id="live" class="muted">Watching... first update in a few seconds</div>'
                  '<div id="bfline" class="muted" style="margin-top:6px">Betfair: loading...</div>'
                  '<div id="verdict" class="card" style="margin-top:10px">Live verdict appears here</div>'
+                 f'<div class="card"><div class="grid"><div><label>Stake £ (min £1, max £{orders.OCFG["max_stake"]:.0f})</label>'
+                 f'<input id="stakebox" type="number" step="0.5" min="1" max="{orders.OCFG["max_stake"]}" value="{orders.OCFG["stake"]:.2f}"></div></div>'
+                 '<button type="button" id="offerbtn" disabled onclick="offer()">Offer bet</button>'
+                 '<button type="button" onclick="cancelOrder()" style="background:#9b2c2c">Cancel order</button>'
+                 '<div id="orderline" class="muted">No order.</div></div>'
                  '<form method="post" action="/unwatch"><button>Stop watching</button></form>')
     h.append('</div>')
     h.append(f'<form method="post" action="/"><input type="hidden" name="mid" value="{f.get("mid") or WATCH["mid"] or ""}"><div class="card"><div class="grid">')
@@ -257,6 +300,10 @@ async function poll(){
     if(bfl) bfl.innerHTML = o15 ? ('Betfair Over 1.5: <b>back '+o15.back+'</b> (£'+o15.back_size+' available) / lay '+o15.lay+
         ' · last '+o15.ltp+' · matched £'+o15.matched+(o15.inplay?' · IN PLAY':' · pre-match')+
         (d.pre_o25?' · pre-match Over 2.5 (mid) '+d.pre_o25:'')) : ('Betfair: '+(d.bf_error||'loading...'));
+    const ob=document.getElementById('offerbtn'); if(ob) ob.textContent='Offer bet ('+d.order_mode+')';
+    const ol=document.getElementById('orderline'); const o=d.order;
+    if(ol) ol.innerHTML = o ? ('<b>'+o.mode+'</b> · '+o.status+(o.price?' · our price '+o.price:'')+(o.min_price?' · floor '+o.min_price:'')+
+        ' · matched £'+(o.matched||0).toFixed(2)+' of £'+o.stake.toFixed(2)+(o.note?' · '+o.note:'')) : 'No order.';
     await liveCalc();
   }catch(e){}
 }
@@ -264,6 +311,7 @@ async function liveCalc(){
   const f=document.querySelector('form[action="/"]'); const box=document.getElementById('verdict'); if(!f||!box) return;
   const r=await fetch('/calc',{method:'POST',body:new FormData(f)}); const v=await r.json(); if(v.error) return;
   const d=v.dist||[0,0,0,0];
+  const ob=document.getElementById('offerbtn'); if(ob) ob.disabled = v.verdict!=='BET';
   box.innerHTML='<span class="big '+(v.verdict==='BET'?'bet':'nobet')+'">'+v.verdict+'</span> '+
     (v.reasons&&v.reasons.length?'<span class=muted>'+v.reasons.join('; ')+'</span>':'')+
     '<br>Our Over 1.5: '+(v.p*100).toFixed(1)+'% · fair <b>'+v.fair.toFixed(2)+'</b> · minimum to take <b>'+v.min_price.toFixed(2)+'</b>'+
@@ -271,6 +319,15 @@ async function liveCalc(){
     '<br><span class=muted>Expected goals rest of match '+v.lam.toFixed(2)+' · 0/1/2/3+: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
     ' · fair O0.5 '+(1/v.p_over05).toFixed(2)+' · O2.5 '+(1/d[3]).toFixed(2)+'</span>';
 }
+async function offer(){
+  const f=document.querySelector('form[action="/"]');
+  const stk=document.getElementById('stakebox').value;
+  if(!confirm(document.getElementById('offerbtn').textContent+': offer £'+stk+' on Over 1.5?')) return;
+  const fd=new FormData(f); fd.append('order_stake',document.getElementById('stakebox').value);
+  const r=await fetch('/order',{method:'POST',body:fd}); const v=await r.json();
+  document.getElementById('orderline').textContent=(v.ok?'Order started: ':'Not placed: ')+v.msg; poll();
+}
+async function cancelOrder(){ await fetch('/order/cancel',{method:'POST'}); poll(); }
 document.addEventListener('change',e=>{ if(e.target.closest('form[action="/"]')) liveCalc(); });
 poll(); setInterval(poll,10000);
 </script>"""

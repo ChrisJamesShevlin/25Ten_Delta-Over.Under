@@ -3,31 +3,97 @@
   "max_minute": 4,
   "_note": "League p2 = measured: P(2+ second-half goals | 0-0 at HT), football-data.co.uk 2019/20-2025/26. Tempo and read multipliers are PROVISIONAL guesses on the second-half goal rate; refit them from reads_log.csv after ~100 games.",
   "leagues": {
-    "E0": {"name": "Premier League", "p2": 0.478},
-    "E1": {"name": "Championship", "p2": 0.407},
-    "E2": {"name": "League One", "p2": 0.394},
-    "E3": {"name": "League Two", "p2": 0.375}
+    "E0": {
+      "name": "Premier League",
+      "p2": 0.478
+    },
+    "E1": {
+      "name": "Championship",
+      "p2": 0.407
+    },
+    "E2": {
+      "name": "League One",
+      "p2": 0.394
+    },
+    "E3": {
+      "name": "League Two",
+      "p2": 0.375
+    }
   },
   "pre_match_o25": {
     "_note": "MEASURED. Logistic fit on 4,240 HT 0-0 games (E0-E3, 2019/20-2025/26): P(2+ 2nd-half goals) = sigmoid(intercept[league] + slope * logit(q)), q = pre-match chance of Over 2.5 (1/price on the exchange). Slope SE 0.127.",
-    "intercepts": {"E0": -0.18, "E1": -0.268, "E2": -0.368, "E3": -0.392},
+    "intercepts": {
+      "E0": -0.18,
+      "E1": -0.268,
+      "E2": -0.368,
+      "E3": -0.392
+    },
     "slope": 0.785
   },
   "tempo": {
-    "1": {"label": "Tempo 1 (slow)", "mult": 0.85},
-    "2": {"label": "Tempo 2 (average)", "mult": 1.00},
-    "3": {"label": "Tempo 3 (high)", "mult": 1.15}
+    "1": {
+      "label": "Tempo 1 (slow)",
+      "mult": 0.85
+    },
+    "2": {
+      "label": "Tempo 2 (average)",
+      "mult": 1.0
+    },
+    "3": {
+      "label": "Tempo 3 (high)",
+      "mult": 1.15
+    }
   },
   "reads": {
-    "chasing":     {"label": "One side must win / chasing", "mult": 1.05},
-    "draw_ok":     {"label": "Both sides content with a draw", "mult": 0.90},
-    "attack_sub":  {"label": "Attacking sub or change at HT", "mult": 1.05},
-    "red_card":    {"label": "Red card", "mult": 1.05},
-    "key_injury":  {"label": "Key attacker injured / off", "mult": 0.95},
-    "many_cards":  {"label": "Lots of bookings (players on yellows)", "mult": 1.00},
-    "dominant":    {"label": "One team dominating possession", "mult": 1.00},
-    "ref_stops":   {"label": "Ref breaking the game up (whistling everything)", "mult": 1.00},
-    "ref_flow":    {"label": "Ref letting the game flow", "mult": 1.00},
-    "ref_pen":     {"label": "Ref given a pen / defenders on early yellows", "mult": 1.00}
+    "chasing": {
+      "label": "One side must win / chasing",
+      "mult": 1.05
+    },
+    "draw_ok": {
+      "label": "Both sides content with a draw",
+      "mult": 0.9
+    },
+    "attack_sub": {
+      "label": "Attacking sub or change at HT",
+      "mult": 1.05
+    },
+    "red_card": {
+      "label": "Red card",
+      "mult": 1.05
+    },
+    "key_injury": {
+      "label": "Key attacker injured / off",
+      "mult": 0.95
+    },
+    "many_cards": {
+      "label": "Lots of bookings (players on yellows)",
+      "mult": 1.0
+    },
+    "dominant": {
+      "label": "One team dominating possession",
+      "mult": 1.0
+    },
+    "ref_stops": {
+      "label": "Ref breaking the game up (whistling everything)",
+      "mult": 1.0
+    },
+    "ref_flow": {
+      "label": "Ref letting the game flow",
+      "mult": 1.0
+    },
+    "ref_pen": {
+      "label": "Ref given a pen / defenders on early yellows",
+      "mult": 1.0
+    }
+  },
+  "orders": {
+    "_note": "dry_run true = nothing is sent to Betfair. Set false ONLY when you mean to bet real money. stake = default in the stake box; max_stake = hard cap the app refuses above.",
+    "dry_run": true,
+    "stake": 1.0,
+    "reprice_seconds": 20,
+    "ramp_seconds": 300,
+    "ramp_end_minute": 2,
+    "cancel_minute": 4,
+    "max_stake": 10.0
   }
 }
