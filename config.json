@@ -101,6 +101,42 @@
    ]
   },
   {
+   "key": "game_state",
+   "label": "Game state at the break",
+   "options": [
+    {
+     "key": "unset",
+     "label": "-",
+     "mult": 1.0
+    },
+    {
+     "key": "none",
+     "label": "No reason to change",
+     "mult": 1.0
+    },
+    {
+     "key": "chase",
+     "label": "One side must chase (losing/drawing at home, needs the win)",
+     "mult": 1.06
+    },
+    {
+     "key": "both_need",
+     "label": "Both need a goal",
+     "mult": 1.08
+    },
+    {
+     "key": "leader_sits",
+     "label": "Leader will sit on it, other side can't break them down",
+     "mult": 0.93
+    },
+    {
+     "key": "settle",
+     "label": "Both happy with the score",
+     "mult": 0.9
+    }
+   ]
+  },
+  {
    "key": "unseen",
    "label": "Chances vs the stats",
    "options": [
@@ -615,7 +651,7 @@
    ]
   ]
  },
- "_read_groups_note": "2026-12-12 rewrite (user): personal reads are MATCH READING only, things the in-play feed can't see. Dropped as already in the price: weather, pitch, atmosphere, defensive errors, fitness, injuries, referee, game situation, HT changes. Morale kept on the user's call. Confidence is logged only (mult 1.0), to test later whether high-confidence reads beat low ones. All multipliers are judgement, untested. Morale split into home/away mood (fired up x1.04 / neutral / flat x0.97 each), user's call 2026-12-12. Later 2026-12-12: every read starts blank ('-' = not assessed, logged as absent); 'stats flatter it' added; restart read added; signals counted once per theme. 'Second-half intent' removed (user: can't be judged at the break, the bet is already placed). 'Restart' read removed too: the user bets AT half-time, so nothing from the 2nd half can be a read. Possession with purpose split home/away (x1.03 purposeful / x0.97 sterile each; both purposeful ~ old x1.05). Added counter-attack danger (Pace) and game temperature (Mood), user agreed 2026-12-12; judgement multipliers.",
+ "_read_groups_note": "2026-12-12 rewrite (user): personal reads are MATCH READING only, things the in-play feed can't see. Dropped as already in the price: weather, pitch, atmosphere, defensive errors, fitness, injuries, referee, game situation, HT changes. Morale kept on the user's call. Confidence is logged only (mult 1.0), to test later whether high-confidence reads beat low ones. All multipliers are judgement, untested. Morale split into home/away mood (fired up x1.04 / neutral / flat x0.97 each), user's call 2026-12-12. Later 2026-12-12: every read starts blank ('-' = not assessed, logged as absent); 'stats flatter it' added; restart read added; signals counted once per theme. 'Second-half intent' removed (user: can't be judged at the break, the bet is already placed). 'Restart' read removed too: the user bets AT half-time, so nothing from the 2nd half can be a read. Possession with purpose split home/away (x1.03 purposeful / x0.97 sterile each; both purposeful ~ old x1.05). Added counter-attack danger (Pace) and game temperature (Mood), user agreed 2026-12-12; judgement multipliers. 'Game state at the break' added as its own theme (user, after City 0-1 Chelsea went 2-3): a FORECAST from the score and context at half-time, judgeable at the break, unlike the removed 2nd-half intent/restart reads.",
  "themes": {
   "_note": "A bet needs signals from at least anchor.min_signals DIFFERENT themes: several inputs describing the same thing count once.",
   "map": {
@@ -632,7 +668,8 @@
    "purpose_home": "Chances",
    "purpose_away": "Chances",
    "counters": "Pace and openness",
-   "temperature": "Mood"
+   "temperature": "Mood",
+   "game_state": "Game state"
   }
  }
 }
