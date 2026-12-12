@@ -54,9 +54,13 @@ def start_p2(league, pre_o25=None):
     return 1 / (1 + math.exp(-z)), f"pre-match Over 2.5 at {pre_o25:.2f}"
 
 
-def evaluate(league, minute, tempo, reads, price=None, pre_o25=None):
+READ_OPTIONS = {f'{g["key"]}:{o["key"]}': (f'{g["label"]}: {o["label"]}', o["mult"])
+                for g in CONFIG["read_groups"] for o in g["options"]}
+
+
+def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0):
     """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
-    tempo: 1-3; reads: list of read keys switched on; price: Over 1.5 price on offer;
+    tempo: 1-3; reads: list of "group:option" keys (see config read_groups); price: Over 1.5 price on offer;
     pre_o25: pre-match Over 2.5 price (optional)."""
     lg = CONFIG["leagues"][league]
     p2_start, start_source = start_p2(league, pre_o25)
@@ -65,9 +69,20 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None):
     mult = CONFIG["tempo"][str(tempo)]["mult"]
     applied = [(CONFIG["tempo"][str(tempo)]["label"], CONFIG["tempo"][str(tempo)]["mult"])]
     for k in reads:
-        r = CONFIG["reads"][k]
-        mult *= r["mult"]
-        applied.append((r["label"], r["mult"]))
+        if k not in READ_OPTIONS:
+            continue
+        label, m = READ_OPTIONS[k]
+        if m != 1.0:
+            mult *= m
+            applied.append((label, m))
+    if red_cards:
+        m = CONFIG["auto_adjustments"]["red_card"]
+        mult *= m
+        applied.append(("Red card (Flashscore)", m))
+    capped = min(max(mult, CONFIG["read_mult_min"]), CONFIG["read_mult_max"])
+    if capped != mult:
+        applied.append((f"cap applied ({mult:.2f} -> {capped:.2f})", capped / mult))
+        mult = capped
 
     left = max(HALF_MINUTES - minute, 0) / HALF_MINUTES
     rate = base_rate * mult * left

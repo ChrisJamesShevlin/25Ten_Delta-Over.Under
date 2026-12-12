@@ -44,48 +44,6 @@
       "mult": 1.15
     }
   },
-  "reads": {
-    "chasing": {
-      "label": "One side must win / chasing",
-      "mult": 1.05
-    },
-    "draw_ok": {
-      "label": "Both sides content with a draw",
-      "mult": 0.9
-    },
-    "attack_sub": {
-      "label": "Attacking sub or change at HT",
-      "mult": 1.05
-    },
-    "red_card": {
-      "label": "Red card",
-      "mult": 1.05
-    },
-    "key_injury": {
-      "label": "Key attacker injured / off",
-      "mult": 0.95
-    },
-    "many_cards": {
-      "label": "Lots of bookings (players on yellows)",
-      "mult": 1.0
-    },
-    "dominant": {
-      "label": "One team dominating possession",
-      "mult": 1.0
-    },
-    "ref_stops": {
-      "label": "Ref breaking the game up (whistling everything)",
-      "mult": 1.0
-    },
-    "ref_flow": {
-      "label": "Ref letting the game flow",
-      "mult": 1.0
-    },
-    "ref_pen": {
-      "label": "Ref given a pen / defenders on early yellows",
-      "mult": 1.0
-    }
-  },
   "orders": {
     "_note": "dry_run true = nothing is sent to Betfair. Set false ONLY when you mean to bet real money. stake = default in the stake box; max_stake = hard cap the app refuses above.",
     "dry_run": true,
@@ -95,5 +53,266 @@
     "ramp_end_minute": 2,
     "cancel_minute": 4,
     "max_stake": 10.0
+  },
+  "read_groups_note": "Your reads = things Flashscore can't see. One choice per group; the first option is the neutral default. Multipliers act on the 2nd-half goal rate and are PROVISIONAL guesses until refitted from reads_log.csv. Combined effect of all reads + tempo is capped to [read_mult_min, read_mult_max].",
+  "read_mult_min": 0.7,
+  "read_mult_max": 1.3,
+  "read_groups": [
+    {
+      "key": "weather",
+      "label": "Weather",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "wet",
+          "label": "Wet, slippery (errors)",
+          "mult": 1.03
+        },
+        {
+          "key": "heavy",
+          "label": "Heavy / waterlogged pitch",
+          "mult": 0.93
+        },
+        {
+          "key": "wind",
+          "label": "Strong wind",
+          "mult": 0.95
+        },
+        {
+          "key": "hot",
+          "label": "Hot",
+          "mult": 0.95
+        }
+      ]
+    },
+    {
+      "key": "pitch",
+      "label": "Pitch",
+      "options": [
+        {
+          "key": "good",
+          "label": "Good",
+          "mult": 1.0
+        },
+        {
+          "key": "poor",
+          "label": "Poor / bobbly",
+          "mult": 0.97
+        }
+      ]
+    },
+    {
+      "key": "atmosphere",
+      "label": "Atmosphere",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "flat",
+          "label": "Flat",
+          "mult": 0.98
+        },
+        {
+          "key": "hostile",
+          "label": "Hostile / rocking",
+          "mult": 1.02
+        }
+      ]
+    },
+    {
+      "key": "morale",
+      "label": "Team morale",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "low",
+          "label": "One side low (bad run, unrest)",
+          "mult": 1.03
+        },
+        {
+          "key": "buoyant",
+          "label": "One side buoyant / confident",
+          "mult": 1.02
+        }
+      ]
+    },
+    {
+      "key": "body",
+      "label": "Body language",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "rattled",
+          "label": "One side rattled, heads down",
+          "mult": 1.05
+        },
+        {
+          "key": "tentative",
+          "label": "Both tentative / nervy",
+          "mult": 0.94
+        },
+        {
+          "key": "sensing",
+          "label": "One side sensing a goal",
+          "mult": 1.04
+        }
+      ]
+    },
+    {
+      "key": "errors",
+      "label": "Defensive errors",
+      "options": [
+        {
+          "key": "none",
+          "label": "None",
+          "mult": 1.0
+        },
+        {
+          "key": "shaky",
+          "label": "Shaky defender / keeper giving chances away",
+          "mult": 1.07
+        }
+      ]
+    },
+    {
+      "key": "fitness",
+      "label": "Fitness",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "fading",
+          "label": "One side fading physically",
+          "mult": 1.05
+        }
+      ]
+    },
+    {
+      "key": "injuries",
+      "label": "Injuries / knocks",
+      "options": [
+        {
+          "key": "none",
+          "label": "None",
+          "mult": 1.0
+        },
+        {
+          "key": "attacker",
+          "label": "Key attacker off / carrying a knock",
+          "mult": 0.95
+        },
+        {
+          "key": "defender",
+          "label": "Key defender / keeper off / carrying a knock",
+          "mult": 1.05
+        }
+      ]
+    },
+    {
+      "key": "situation",
+      "label": "Game situation",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "chasing",
+          "label": "One side must win / chasing",
+          "mult": 1.05
+        },
+        {
+          "key": "draw_ok",
+          "label": "Draw suits both",
+          "mult": 0.9
+        }
+      ]
+    },
+    {
+      "key": "ht_changes",
+      "label": "Half-time changes",
+      "options": [
+        {
+          "key": "none",
+          "label": "None / not seen",
+          "mult": 1.0
+        },
+        {
+          "key": "attacking",
+          "label": "Attacking sub or more attacking shape",
+          "mult": 1.05
+        },
+        {
+          "key": "defensive",
+          "label": "Defensive sub or sitting deeper",
+          "mult": 0.95
+        }
+      ]
+    },
+    {
+      "key": "referee",
+      "label": "Referee",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "flow",
+          "label": "Letting it flow",
+          "mult": 1.0
+        },
+        {
+          "key": "stops",
+          "label": "Breaking the game up",
+          "mult": 1.0
+        },
+        {
+          "key": "soft_box",
+          "label": "Soft on contact in the box",
+          "mult": 1.03
+        }
+      ]
+    },
+    {
+      "key": "set_pieces",
+      "label": "Set pieces",
+      "options": [
+        {
+          "key": "normal",
+          "label": "Normal",
+          "mult": 1.0
+        },
+        {
+          "key": "dangerous",
+          "label": "One side very dangerous at set pieces",
+          "mult": 1.03
+        }
+      ]
+    }
+  ],
+  "auto_adjustments": {
+    "_note": "Applied from Flashscore first-half data, not your reads. PROVISIONAL.",
+    "red_card": 1.05
   }
 }

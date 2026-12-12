@@ -25,6 +25,8 @@ STAT_MAP = {
     "Fouls": ("fouls_total", "sum"),
     "Errors leading to shot": ("errors_to_shot_total", "sum"),
     "Ball possession": ("possession_home", "home"),
+    "Yellow cards": ("bookings_total", "sum"),
+    "Red cards": ("red_cards_total", "sum"),
 }
 
 

@@ -21,7 +21,7 @@ import orders
 LOG = Path(__file__).parent / "reads_log.csv"
 FIELDS = ["id", "logged_at", "mid", "league", "home", "away", "minute", "tempo", "reads", "pre_o25",
           "xg_total", "sot_total", "shots_total", "possession_home", "corners_total", "bookings_total",
-          "xgot_total", "big_chances_total", "box_touches_total", "fouls_total", "errors_to_shot_total",
+          "xgot_total", "big_chances_total", "box_touches_total", "fouls_total", "errors_to_shot_total", "red_cards_total",
           "price", "model_p", "fair", "min_price", "check_price", "verdict", "bet", "stake",
           "notes", "final_goals", "result"]
 STATS = [("xg_total", "First-half xG (both teams)"), ("sot_total", "Shots on target (both)"),
@@ -29,7 +29,7 @@ STATS = [("xg_total", "First-half xG (both teams)"), ("sot_total", "Shots on tar
          ("corners_total", "Corners (both)"), ("bookings_total", "Bookings (both)"),
          ("xgot_total", "xG on target (both)"), ("big_chances_total", "Big chances (both)"),
          ("box_touches_total", "Touches in opp. box (both)"), ("fouls_total", "Fouls (both)"),
-         ("errors_to_shot_total", "Errors leading to shot (both)")]
+         ("errors_to_shot_total", "Errors leading to shot (both)"), ("red_cards_total", "Red cards (both)")]
 
 app = Flask(__name__)
 
@@ -124,13 +124,13 @@ def order():
     st = WATCH.get("state") or {}
     minute = st.get("minute_2h") or 0
     res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
-                         o15.get("back"), num(data["pre_o25"]))
+                         o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0)
     if res["verdict"] != "BET":
         return jsonify({"ok": False, "msg": "verdict is NO BET: " + "; ".join(res["reasons"])})
     if st.get("score") not in (None, "", "0-0") or st.get("phase") in ("first_half", "not_started"):
         return jsonify({"ok": False, "msg": "only at half-time or early 2nd half, with the score 0-0"})
     inputs = {"league": data["league"], "tempo": num(data["tempo"], int) or 2, "reads": data["reads"],
-              "pre_o25": num(data["pre_o25"])}
+              "pre_o25": num(data["pre_o25"]), "red_cards": num(data.get("red_cards_total")) or 0}
     stake = num(request.form.get("order_stake"))
     if stake is None:
         return jsonify({"ok": False, "msg": "enter a stake"})
@@ -233,12 +233,15 @@ def form_html(f, res):
         f'<option value="{k}" {sel("tempo", k)}>{v["label"]}</option>' for k, v in cfg["tempo"].items()) + "</select></div>")
     h.append(f'<div><label>Pre-match Over 2.5 price (optional)</label><input name="pre_o25" type="number" step="0.01" value="{f.get("pre_o25","")}"></div>')
     h.append(f'<div><label>Over 1.5 price on offer</label><input name="price" type="number" step="0.01" value="{f.get("price","")}"></div>')
-    h.append('</div><label style="margin-top:12px">Your reads</label><div class="checks grid">')
-    for k, r in cfg["reads"].items():
-        chk = "checked" if k in f.get("reads", []) else ""
-        tag = " (logged only)" if r["mult"] == 1.0 else ""
-        h.append(f'<label><input type="checkbox" name="reads" value="{k}" {chk}>{r["label"]}{tag}</label>')
-    h.append('</div><label style="margin-top:12px">First-half stats (logged for later refit, not used in the price yet)</label><div class="grid">')
+    h.append('</div><label style="margin-top:12px">Your reads: what Flashscore can\'t see</label><div class="grid">')
+    chosen = set(f.get("reads", []))
+    for g in cfg["read_groups"]:
+        opts = "".join(
+            f'<option value="{g["key"]}:{o["key"]}" {"selected" if g["key"] + ":" + o["key"] in chosen else ""}>'
+            f'{o["label"]}{"" if o["mult"] != 1.0 or i == 0 else " (logged only)"}</option>'
+            for i, o in enumerate(g["options"]))
+        h.append(f'<div><label>{g["label"]}</label><select name="reads">{opts}</select></div>')
+    h.append('</div><label style="margin-top:12px">First-half stats from Flashscore (filled automatically; only red cards affect the price for now)</label><div class="grid">')
     for k, lab in STATS:
         h.append(f'<div><label>{lab}</label><input name="{k}" type="number" step="0.01" value="{f.get(k,"")}"></div>')
     h.append(f'</div><label>Notes</label><input name="notes" value="{f.get("notes","")}">')
@@ -338,7 +341,8 @@ def parse_form():
     data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "pre_o25", "notes", "bet", "stake"] + [s for s, _ in STATS]}
     data["reads"] = f.getlist("reads")
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
-                         data["reads"], num(data["price"]), num(data["pre_o25"]))
+                         data["reads"], num(data["price"]), num(data["pre_o25"]),
+                         num(data.get("red_cards_total")) or 0)
     return data, res
 
 
