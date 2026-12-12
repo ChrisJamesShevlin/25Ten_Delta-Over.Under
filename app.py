@@ -291,7 +291,7 @@ def calc():
     short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
              "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
     keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
-            "price", "applied")
+            "price", "applied", "league_be")
     return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
@@ -454,7 +454,7 @@ def form_html(f, res):
             f'<div class="tile"><div class="k">Verdict</div><div class="v {cls}">{res["verdict"]}</div></div>'
             f'<div class="tile"><div class="k">Price entered</div><div class="v">{price}</div></div>'
             f'<div class="tile"><div class="k">Our minimum</div><div class="v">{res["min_price"]:.2f}</div>'
-            f'<div class="s">fair {res["fair"]:.2f}</div></div>'
+            f'<div class="s">fair {res["fair"]:.2f} · league average {res["league_be"]:.2f}</div></div>'
             f'<div class="tile"><div class="k">Chance of 2+ goals</div><div class="v">{res["p"]*100:.0f}%</div>'
             f'<div class="s">exp. goals {res["lam"]:.2f}</div></div></div>'
             '<details class="card"><summary>Why · breakdown</summary><div class="muted">'
@@ -513,7 +513,7 @@ async function liveCalc(){
   $('v_verdict').textContent=v.verdict; $('v_verdict').className='v '+cls;
   $('s_verdict').textContent=v.short||'';
   $('offerbtn').disabled=!(v.verdict==='TAKE'||v.verdict==='OFFER');
-  $('v_min').textContent=v.min_price.toFixed(2); $('s_min').textContent='fair '+v.fair.toFixed(2);
+  $('v_min').textContent=v.min_price.toFixed(2); $('s_min').textContent='fair '+v.fair.toFixed(2)+' · league average '+v.league_be.toFixed(2);
   $('v_p').textContent=(v.p*100).toFixed(0)+'%'; $('s_p').textContent='exp. goals '+v.lam.toFixed(2)+' rest of match';
   const wx=last&&last.weather;
   $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
@@ -542,6 +542,8 @@ def parse_form():
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
                          data["reads"], num(data["price"]), num(data["pre_o25"]),
                          num(data.get("red_cards_total")) or 0)
+    # reference: break-even for an average 0-0 HT match in this league at this minute (no O2.5, tempo, reads)
+    res["league_be"] = model.evaluate(data["league"], num(data["minute"], int) or 0, 2, [])["min_price"]
     return data, res
 
 
