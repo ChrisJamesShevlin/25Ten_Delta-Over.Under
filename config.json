@@ -46,7 +46,7 @@
   },
   "orders": {
     "_note": "dry_run true = nothing is sent to Betfair. Set false ONLY when you mean to bet real money. stake = default in the stake box; max_stake = hard cap the app refuses above.",
-    "dry_run": true,
+    "dry_run": false,
     "stake": 1.0,
     "reprice_seconds": 20,
     "ramp_seconds": 300,

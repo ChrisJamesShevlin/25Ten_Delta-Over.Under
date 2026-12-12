@@ -292,7 +292,7 @@ def form_html(f, res):
             f'<label class="inline">Stake £<input id="stakebox" type="number" step="0.5" min="1" '
             f'max="{orders.OCFG["max_stake"]}" value="{orders.OCFG["stake"]:.2f}"></label>'
             '<button type="button" id="offerbtn" disabled onclick="offer()">Offer bet</button>'
-            + ('<span class="tag">DRY RUN</span>' if dry else '<span class="tag live">LIVE MONEY</span>') +
+            +
             '<button type="button" class="danger" onclick="cancelOrder()">Cancel</button>'
             '<span id="orderline" class="muted grow">No order.</span></div>')
         h.append('<details class="card"><summary>Why · breakdown</summary><div id="why" class="muted"></div></details>')
@@ -414,8 +414,8 @@ async function liveCalc(){
     '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(2)).join(', ');
 }
 async function offer(){
-  const stk=$('stakebox').value, mode=document.querySelector('.tag').textContent;
-  if(!confirm('Offer £'+stk+' on Over 1.5 ('+mode+')?')) return;
+  const stk=$('stakebox').value;
+  if(!confirm('Offer £'+stk+' on Over 1.5 at our price? This is a real bet on Betfair.')) return;
   const fd=new FormData(document.querySelector('form[action="/"]')); fd.append('order_stake',stk);
   const v=await (await fetch('/order',{method:'POST',body:fd})).json();
   $('orderline').textContent=(v.ok?'Order started: ':'Not placed: ')+v.msg; poll();
