@@ -5,6 +5,7 @@ project's gitignored .env, never read here). This module itself only calls
 listMarketCatalogue and listMarketBook; order placement lives in orders.py.
 """
 import importlib.util
+import difflib
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -23,6 +24,30 @@ def _key(name):
     return re.sub(r"[^a-z]", "", name.lower())[:5]
 
 
+# Betfair abbreviates club names; Flashscore usually spells them out
+_ALIASES = [(r"\bman city\b", "manchester city"), (r"\bman utd\b", "manchester united"), (r"\bman united\b", "manchester united"),
+            (r"\bnottm\b|\bnott'm\b", "nottingham"), (r"\bsheff\b", "sheffield"), (r"\bwolves\b", "wolverhampton"),
+            (r"\bspurs\b", "tottenham"), (r"\bqpr\b", "queens park rangers"), (r"\bwest brom\b", "west bromwich"),
+            (r"\bmk dons\b", "milton keynes dons"), (r"\butd\b", "united"), (r"\bwed\b", "wednesday"),
+            (r"\bbrighton\b", "brighton hove albion"), (r"\bnewport co\b", "newport county"), (r"\bafc\b", ""), (r"\bfc\b", "")]
+
+
+def _norm(name):
+    n = name.lower().replace("&", "and")
+    for pat, rep in _ALIASES:
+        n = re.sub(pat, rep, n)
+    return re.sub(r"[^a-z]", "", n)
+
+
+def _sim(a, b):
+    a, b = _norm(a), _norm(b)
+    if not a or not b:
+        return 0.0
+    if a.startswith(b) or b.startswith(a):
+        return 1.0
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
 def find_markets(home, away):
     """{'OVER_UNDER_15': (market_id, selection_id), 'OVER_UNDER_25': ...} for the match, or {}."""
     now = datetime.now(timezone.utc)
@@ -32,14 +57,20 @@ def find_markets(home, away):
          "marketStartTime": {"from": (now - timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                              "to": (now + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")}},
         ["EVENT", "RUNNER_DESCRIPTION", "MARKET_DESCRIPTION"], max_results=500)
-    want = (_key(home), _key(away))
-    out = {}
+    # best-matching event: both sides must look alike (handles Man City / Manchester City etc.)
+    scores = {}
     for m in cat:
         ev = m.get("event", {}).get("name", "")
-        if " v " not in ev:
-            continue
-        h, a = ev.split(" v ", 1)
-        if (_key(h), _key(a)) != want:
+        if " v " in ev and ev not in scores:
+            h, a = ev.split(" v ", 1)
+            sh, sa = _sim(h, home), _sim(a, away)
+            scores[ev] = sh + sa if min(sh, sa) >= 0.6 else 0
+    best = max(scores, key=scores.get, default=None)
+    if not best or scores[best] < 1.4:
+        return {}
+    out = {}
+    for m in cat:
+        if m.get("event", {}).get("name") != best:
             continue
         mtype = m.get("description", {}).get("marketType")
         sel = next((r["selectionId"] for r in m.get("runners", []) if r.get("runnerName") == MARKETS.get(mtype)), None)
