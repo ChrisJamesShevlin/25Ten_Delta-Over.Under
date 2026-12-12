@@ -151,7 +151,7 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake):
             px = bf_live.prices({"OVER_UNDER_15": market}).get("OVER_UNDER_15") or {}
             bb, bl = px.get("back"), px.get("lay")
             res = model.evaluate(inputs["league"], minute, inputs["tempo"], inputs["reads"], bb, inputs.get("pre_o25"),
-                                 inputs.get("red_cards", 0), inputs.get("stats"))
+                                 inputs.get("red_cards", 0), inputs.get("stats"), bl)
             floor = res["min_price"]
             elapsed = time.time() - t0
             frac = min(1.0, elapsed / OCFG["ramp_seconds"])

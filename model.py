@@ -94,7 +94,16 @@ READ_OPTIONS = {f'{g["key"]}:{o["key"]}': (f'{g["label"]}: {o["label"]}', o["mul
                 for g in CONFIG["read_groups"] for o in g["options"]}
 
 
-def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None):
+def _logit(p):
+    p = min(max(p, 1e-4), 1 - 1e-4)
+    return math.log(p / (1 - p))
+
+
+def _sigmoid(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None, lay=None):
     """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
     tempo: 1-3; reads: list of "group:option" keys (see config read_groups); price: Over 1.5 price on offer;
     pre_o25: pre-match Over 2.5 price (optional)."""
@@ -106,8 +115,9 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
     if stat_detail:
         z = math.log(p2_start / (1 - p2_start)) + shift
         p2_stats = 1 / (1 + math.exp(-z))
-        applied.append(("First-half stats (measured)", rate_from_p2(p2_stats) / rate_from_p2(p2_start)))
+        applied.append(("First-half stats", rate_from_p2(p2_stats) / rate_from_p2(p2_start)))
         p2_start = p2_stats
+    p2_neutral = start_p2(league, pre_o25)[0]   # same match, no stats/tempo/reads: the "average read"
     base_rate = rate_from_p2(p2_start)
 
     mult = CONFIG["tempo"][str(tempo)]["mult"]
@@ -132,6 +142,22 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
     rate = base_rate * mult * left
     p = p_two_plus(rate)
     base_now = p_two_plus(base_rate * left)
+    p_neutral = p_two_plus(rate_from_p2(p2_neutral) * left)
+
+    # ANCHOR on the Betfair price (the HT market is right on average: n=754, 41.6% implied vs 41.8% actual).
+    # Our thesis (stats + tempo + reads + red cards) = how far our model moves from the same match with an
+    # average read, in log-odds, capped so it nudges the market rather than replaces it.
+    anc = CONFIG.get("anchor", {})
+    thesis = anc.get("thesis_weight", 1.0) * (_logit(p) - _logit(p_neutral))
+    cap = anc.get("max_total_shift", 0.25)
+    thesis_capped = max(min(thesis, cap), -cap)
+    market_p = None
+    if anc.get("use_market", True) and price and price > 1.01:
+        market_p = (1 / price + 1 / lay) / 2 if lay and lay > 1.01 else 1 / price
+        p = _sigmoid(_logit(market_p) + thesis_capped)
+        rate = rate_from_p2(p)
+        if thesis_capped != thesis:
+            applied.append((f"thesis cap ({thesis:+.2f} -> {thesis_capped:+.2f} log-odds)", 1.0))
 
     out = {
         "league": lg["name"],
@@ -147,6 +173,9 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         "dist": [math.exp(-rate), rate * math.exp(-rate), rate ** 2 / 2 * math.exp(-rate),
                  1 - math.exp(-rate) * (1 + rate + rate ** 2 / 2)],   # P(0), P(1), P(2), P(3+)
         "applied": applied,
+        "market_p": market_p,
+        "thesis_pts": (p - market_p) * 100 if market_p is not None else (p - p_neutral) * 100,
+        "anchor": "Betfair" if market_p is not None else "model (no Betfair price)",
         "stat_detail": [(lab, None if v is None else round(v, 2), round(c, 4)) for lab, v, c in stat_detail],
         "price": price,
     }

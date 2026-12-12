@@ -463,6 +463,12 @@
     "judgement_per_unit": 0.1
    }
   },
-  "max_shift": 0.4
+  "max_shift": 0.12
+ },
+ "anchor": {
+  "_note": "Fair chance = Betfair Over 1.5 implied chance (mid of back/lay) + our thesis (stats + tempo + reads + red cards, as a log-odds shift vs the same match with an average read), capped at +/- max_total_shift (0.25 = about +/-6 pts). No Betfair price: falls back to the model. thesis_weight scales the whole thesis before the cap (0.5: one strong input ~3 pts, everything agreeing ~6 pts).",
+  "use_market": true,
+  "max_total_shift": 0.25,
+  "thesis_weight": 0.5
  }
 }

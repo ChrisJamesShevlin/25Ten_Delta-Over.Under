@@ -136,7 +136,7 @@ def _auto_log(mid, force=False):
     stats = st.get("stats") or {}
     red = (stats.get("red_cards_home") or 0) + (stats.get("red_cards_away") or 0)
     res = model.evaluate(WATCH["league"], m2 or 0, num(inp["tempo"], int) or 2, inp["reads"], o15.get("back"),
-                         WATCH.get("pre_o25"), red, stats)
+                         WATCH.get("pre_o25"), red, stats, o15.get("lay"))
     verdict = res["verdict"] if inp["tempo"] else "NO BET (tempo not picked)"
     o = orders.ORDERS.get(mid) or {}
     row = {"auto": "yes", "mid": mid, "league": WATCH["league"], "home": st.get("home", ""), "away": st.get("away", ""),
@@ -247,7 +247,8 @@ def order():
     st = WATCH.get("state") or {}
     minute = st.get("minute_2h") or 0
     res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
-                         o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0, data["stats"])
+                         o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0, data["stats"],
+                         o15.get("lay"))
     if not data["tempo"]:
         return jsonify({"ok": False, "msg": "pick your tempo read first"})
     if res["verdict"] == "NO BET":
@@ -291,7 +292,7 @@ def calc():
     short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
              "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
     keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
-            "price", "applied", "league_be", "stat_detail")
+            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor")
     return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
@@ -454,7 +455,9 @@ def form_html(f, res):
             f'<div class="tile"><div class="k">Verdict</div><div class="v {cls}">{res["verdict"]}</div></div>'
             f'<div class="tile"><div class="k">Price entered</div><div class="v">{price}</div></div>'
             f'<div class="tile"><div class="k">Our minimum</div><div class="v">{res["min_price"]:.2f}</div>'
-            f'<div class="s">fair {res["fair"]:.2f} · league average {res["league_be"]:.2f}</div></div>'
+            f'<div class="s">fair {res["fair"]:.2f} · '
+            + (f'market {1 / res["market_p"]:.2f} · our thesis {res["thesis_pts"]:+.1f} pts' if res.get("market_p") else "no market price, model only")
+            + '</div></div>'
             f'<div class="tile"><div class="k">Chance of 2+ goals</div><div class="v">{res["p"]*100:.0f}%</div>'
             f'<div class="s">exp. goals {res["lam"]:.2f}</div></div></div>'
             '<details class="card"><summary>Why · breakdown</summary><div class="muted">'
@@ -513,7 +516,7 @@ async function liveCalc(){
   $('v_verdict').textContent=v.verdict; $('v_verdict').className='v '+cls;
   $('s_verdict').textContent=v.short||'';
   $('offerbtn').disabled=!(v.verdict==='TAKE'||v.verdict==='OFFER');
-  $('v_min').textContent=v.min_price.toFixed(2); $('s_min').textContent='fair '+v.fair.toFixed(2)+' · league average '+v.league_be.toFixed(2);
+  $('v_min').textContent=v.min_price.toFixed(2); $('s_min').textContent='fair '+v.fair.toFixed(2)+(v.market_p?' · market '+(1/v.market_p).toFixed(2)+' · our thesis '+(v.thesis_pts>=0?'+':'')+v.thesis_pts.toFixed(1)+' pts':' · no market yet, model only');
   $('v_p').textContent=(v.p*100).toFixed(0)+'%'; $('s_p').textContent='exp. goals '+v.lam.toFixed(2)+' rest of match';
   const wx=last&&last.weather;
   $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
@@ -535,6 +538,13 @@ poll(); setInterval(poll,10000);
 </script>"""
 
 
+def _live_lay(data):
+    """Best lay from the live Betfair poll when the form is for the watched match (form only carries the back)."""
+    if WATCH.get("mid") and data.get("mid") == WATCH["mid"]:
+        return ((WATCH.get("bf") or {}).get("OVER_UNDER_15") or {}).get("lay")
+    return None
+
+
 def parse_form():
     f = request.form
     data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "pre_o25", "notes", "bet", "stake"] + STAT_FIELDS}
@@ -543,7 +553,7 @@ def parse_form():
     data["stats"] = {k: num(data[k]) for k in STAT_FIELDS}
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
                          data["reads"], num(data["price"]), num(data["pre_o25"]),
-                         num(data.get("red_cards_total")) or 0, data["stats"])
+                         num(data.get("red_cards_total")) or 0, data["stats"], _live_lay(data))
     # reference: break-even for an average 0-0 HT match in this league at this minute (no O2.5, tempo, reads)
     res["league_be"] = model.evaluate(data["league"], num(data["minute"], int) or 0, 2, [])["min_price"]
     return data, res
