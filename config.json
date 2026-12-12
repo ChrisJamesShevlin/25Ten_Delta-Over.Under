@@ -268,23 +268,44 @@
    ]
   },
   {
-   "key": "morale",
-   "label": "Team morale",
+   "key": "morale_home",
+   "label": "Home team mood",
    "options": [
     {
-     "key": "normal",
-     "label": "Normal",
+     "key": "neutral",
+     "label": "Neutral",
      "mult": 1.0
     },
     {
-     "key": "low",
-     "label": "One side low (bad run, unrest)",
-     "mult": 1.03
+     "key": "fired",
+     "label": "Fired up",
+     "mult": 1.04
     },
     {
-     "key": "buoyant",
-     "label": "One side buoyant / confident",
-     "mult": 1.02
+     "key": "flat",
+     "label": "Flat",
+     "mult": 0.97
+    }
+   ]
+  },
+  {
+   "key": "morale_away",
+   "label": "Away team mood",
+   "options": [
+    {
+     "key": "neutral",
+     "label": "Neutral",
+     "mult": 1.0
+    },
+    {
+     "key": "fired",
+     "label": "Fired up",
+     "mult": 1.04
+    },
+    {
+     "key": "flat",
+     "label": "Flat",
+     "mult": 0.97
     }
    ]
   },
@@ -489,5 +510,5 @@
    ]
   ]
  },
- "_read_groups_note": "2026-12-12 rewrite (user): personal reads are MATCH READING only, things the in-play feed can't see. Dropped as already in the price: weather, pitch, atmosphere, defensive errors, fitness, injuries, referee, game situation, HT changes. Morale kept on the user's call. Confidence is logged only (mult 1.0), to test later whether high-confidence reads beat low ones. All multipliers are judgement, untested."
+ "_read_groups_note": "2026-12-12 rewrite (user): personal reads are MATCH READING only, things the in-play feed can't see. Dropped as already in the price: weather, pitch, atmosphere, defensive errors, fitness, injuries, referee, game situation, HT changes. Morale kept on the user's call. Confidence is logged only (mult 1.0), to test later whether high-confidence reads beat low ones. All multipliers are judgement, untested. Morale split into home/away mood (fired up x1.04 / neutral / flat x0.97 each), user's call 2026-12-12."
 }
