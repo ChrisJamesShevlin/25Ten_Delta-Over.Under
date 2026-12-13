@@ -44,7 +44,7 @@ The market expects a quiet half (Over at 2.60), but the reads see goals coming:
 
 ## The market lean rule
 
-The rule is based on a backtest of 3,065 English league matches (January 2023 to January 2026). It uses Betfair half-time
+The rule is based on a backtest of 3,065 English league matches (August 2024 to January 2026, two seasons). It uses Betfair half-time
 prices at the half-time scores the app covers: 0-0, 1-0, 2-0, 1-1, 2-1 and 3-0.
 
 | Over price at half-time | What the market is saying | What the app allows |
@@ -57,7 +57,7 @@ What the backtest found:
 
 - Overall, the half-time market is close to right. Backing the Over blindly lost about 4.5% after commission.
 - When the Over was priced 1.70 to 2.00 (n=525), 47.8% of matches went on to have 2+ more goals, against 52.9%
-  implied. Backing the Under there returned about +10% (standard error ±4.7) and was positive in both of the last two
+  implied. Backing the Under there returned about +10% (standard error ±4.7) and was positive in both of those
   seasons. Below 1.70 there were too few matches (n=71) to say.
 - Some caution: the 2.00 cut-off was chosen after looking at the data, the prices are last-traded rather than
   guaranteed fills, and a 2% commission was assumed. The real edge, if there is one, is likely smaller.
