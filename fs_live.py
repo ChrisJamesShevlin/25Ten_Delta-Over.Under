@@ -64,7 +64,31 @@ def list_matches():
                                 "score": "-".join(nums[:2]) if len(nums) >= 2 else ""})
         finally:
             b.close()
-    return out
+    return _today_only(out)
+
+
+def _today_only(matches, today=None):
+    """Keep today's matches only. Flashscore league pages also list the next days' fixtures (and older results)
+    with a 'DD.MM. HH:MM' status; today's show a bare 'HH:MM' or a live/half-time/finished status.
+    Order: live and half-time first, then by kick-off time, finished last."""
+    from datetime import date
+    today = today or date.today()
+    keep = []
+    for m in matches:
+        d = re.match(r"(\d{1,2})\.(\d{1,2})\.", m["status"])
+        if d and (int(d.group(1)), int(d.group(2))) != (today.day, today.month):
+            continue
+        keep.append(m)
+
+    def key(m):
+        st = m["status"]
+        t = re.search(r"(\d{1,2}):(\d{2})$", st)
+        if t and not m.get("score"):
+            return (1, int(t.group(1)) * 60 + int(t.group(2)))   # not started: by kick-off
+        if re.search(r"finish|after|ft|awarded|postponed|cancel", st, re.I):
+            return (2, 0)
+        return (0, 0)                                              # live / half-time
+    return sorted(keep, key=key)
 
 
 def first_half_stats(mid):
