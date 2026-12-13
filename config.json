@@ -644,21 +644,6 @@
   "goals_below": 2.0,
   "quiet_from": 2.4
  },
- "ht20": {
-  "_note": "2-0 half-time Under bot (side project, mechanical, no reads). At HT 2-0 (either way), if Over 3.5 best back < over_max, back Under 3.5: offer inside the spread during the break, ramp to best back over ramp_seconds, take best back at the restart if still >= under_min, cancel on a goal or past cancel_minute. Backtest 4 seasons E0-E3: n=196, +26% (SE 7.9), every season and league positive; real edge expected smaller. dry_run false = REAL MONEY.",
-  "enabled": true,
-  "dry_run": false,
-  "stake": 1.0,
-  "max_bets_per_day": 6,
-  "over_max": 2.0,
-  "under_min": 1.9,
-  "ramp_seconds": 480,
-  "reprice_seconds": 15,
-  "cancel_minute": 3,
-  "poll_fast_seconds": 20,
-  "poll_live_seconds": 180,
-  "poll_idle_seconds": 600
- },
  "supported_states": [
   "0-0",
   "1-0",
