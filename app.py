@@ -740,6 +740,8 @@ HT20_BODY = """
 .oc-foot{display:flex;align-items:center;gap:8px;padding:9px 18px;background:rgba(255,255,255,.015);border-top:1px solid var(--border-subtle);font-family:var(--mono);font-size:11px;color:var(--dim)}
 .oc-dot{width:7px;height:7px;border-radius:50%;background:var(--win)}.oc-dot.done{background:var(--muted)}
 @media(max-width:900px){.ogrid{grid-template-columns:1fr}}
+/* 2-0 bot page: teal is the positive colour here (LIVE, matched, won, profit); lay stays Betfair pink */
+.bet{color:var(--accent)} .oc-dot{background:var(--accent)} .oc-dot.done{background:var(--muted)}
 </style>
 <h2 style="margin-top:6px">Today</h2><div class="card" id="b_fix"></div>
 <div class="tiles">
@@ -800,12 +802,12 @@ async function tick(){
   $('b_fix').innerHTML=fx.length?'<table>'+fx.map(m=>{
     const hit=m.goals!=null&&m.goals>=4, fin=m.phase==='finished';
     const pct=hit?100:(m.o25_p!=null?Math.round(m.o25_p*100):null);
-    const col=hit?'var(--win)':(fin?'var(--loss)':'var(--accent)');
+    const col=hit?'var(--accent)':(fin?'var(--loss)':'var(--accent)');
     const lab=hit?'HIT':(fin?'MISSED':(pct==null?'no price':pct+'%'));
     const st=m.phase==='half_time'?'<span class="tag live">HT</span>':(m.phase==='live'?'<span class="tag live">'+m.status+"'</span>":(fin?'<span class="tag">FT</span>':m.status));
     const bar='<div style="position:relative;height:18px;background:var(--bg);border:1px solid var(--border);border-radius:9px;overflow:hidden;min-width:220px">'+
-      '<div style="width:'+(fin&&!hit?100:(pct||0))+'%;height:100%;background:'+col+';opacity:'+(hit||fin?0.85:0.55)+'"></div>'+
-      '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text)">'+lab+'</div></div>';
+      '<div style="width:'+(fin&&!hit?100:(pct||0))+'%;height:100%;background:'+(hit?col:'linear-gradient(90deg,rgba(var(--accent-rgb),.25),rgba(var(--accent-rgb),.6))')+(fin&&!hit?';background:rgba(248,81,73,.35)':'')+'"></div>'+
+      '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:var(--mono);color:'+(hit?'var(--bg)':'var(--text)')+'">'+lab+'</div></div>';
     return '<tr><td>'+m.league+'</td><td>'+m.home+' v '+m.away+'</td><td>'+st+'</td><td style="font-family:var(--mono)">'+(m.score||'-')+'</td><td style="width:40%">'+bar+'</td></tr>';
   }).join('')+'</table><div class="muted" style="margin-top:6px">Bar = Betfair chance of Over 3.5 goals in the match (mid of back and lay), refreshed every 30s in play. HIT once 4 goals are in.</div>':'<span class="muted">No fixtures today in the four leagues (or first scan still running)</span>';
   $('b_mode').textContent=s.running?s.mode:'OFF'; $('b_mode').className='v '+(s.running?(s.mode==='LIVE'?'bet':'wait'):'nobet');
