@@ -367,44 +367,60 @@ def num(v, cast=float):
         return None
 
 
-PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>HT reads</title>
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>25Ten Delta · Half-time</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-body{font-family:system-ui,sans-serif;background:#111;color:#ddd;max-width:1100px;margin:18px auto;padding:0 16px}
-a{color:#4fd1c5} h1{font-size:20px;margin:0 0 4px} h2{font-size:17px;margin-top:28px}
-.nav{margin-bottom:12px;font-size:14px}
-.card{background:#1a1a1a;border:1px solid #2e2e2e;border-radius:8px;padding:12px 16px;margin:10px 0}
-label{display:block;margin:4px 0 2px;color:#999;font-size:12px}
-input,select{background:#222;color:#eee;border:1px solid #3a3a3a;border-radius:4px;padding:6px;width:100%;box-sizing:border-box}
+/* 25Ten Delta palette, same as the snooker site (theme.py) */
+:root{--accent:#00ffc3;--accent-rgb:0,255,195;--accent-dim:#007a5e;--bg:#0d1117;--card:#161b22;--hover:#1c2333;--border:#30363d;
+--border-subtle:#21262d;--text:#e6edf3;--muted:#8b949e;--dim:#484f58;--win:#3fb950;--loss:#f85149;--neutral:#e3b341;--lay:#ff5f9e;
+--font:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--mono:'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace}
+body{font-family:var(--font);background:var(--bg);color:var(--text);max-width:1100px;margin:18px auto;padding:0 16px}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline} h2{font-size:17px;margin-top:28px}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 6px}
+.logo{font-size:18px;font-weight:700;color:var(--text);border:1.5px solid var(--accent);border-radius:3px;padding:4px 10px;
+letter-spacing:-.3px;line-height:1;white-space:nowrap} .logo span{color:var(--accent)}
+.subtitle{font-size:15px;color:var(--muted);font-weight:500}
+.nav{margin-bottom:14px;font-size:14px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin:10px 0}
+label{display:block;margin:4px 0 2px;color:var(--muted);font-size:12px}
+input,select{font-family:var(--font);background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px;width:100%;box-sizing:border-box}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 12px}
 .pair{display:flex;gap:6px} .pair input{min-width:0}
 .row,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .bar{margin:6px 0 12px} .bar form{margin:0}
 .grow{flex:1} .row select{flex:1;width:auto}
-label.inline{display:flex;gap:6px;align-items:center;color:#aaa;font-size:13px;margin:0} label.inline input{width:80px}
-button{background:#2b6cb0;color:#fff;border:0;border-radius:4px;padding:8px 14px;cursor:pointer;margin:6px 0}
-button:disabled{background:#333;color:#777;cursor:default}
-button.ghost{background:#262626;border:1px solid #3a3a3a} button.danger{background:#9b2c2c} button.save{background:#2f855a}
+label.inline{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;margin:0} label.inline input{width:80px}
+button{font-family:var(--font);font-weight:600;background:var(--accent);color:var(--bg);border:0;border-radius:4px;padding:8px 14px;cursor:pointer;margin:6px 0}
+button:hover{filter:brightness(.9)}
+button:disabled{background:var(--border-subtle);color:var(--dim);cursor:default;filter:none}
+button.ghost{background:var(--card);color:var(--text);border:1px solid var(--border)} button.ghost:hover{background:var(--hover);filter:none}
+button.danger{background:var(--loss);color:#fff} button.save{background:var(--win);color:var(--bg)}
 .head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
 .teams{font-size:24px;font-weight:700;margin-right:10px}
-.pill{font-size:12px;padding:3px 9px;border-radius:12px;background:#2a2a2a;color:#bbb;vertical-align:middle}
-.pill-go{background:#22543d;color:#c6f6d5} .pill-warn{background:#744210;color:#fefcbf}
-.chips{display:flex;gap:6px;flex-wrap:wrap} .chip{font-size:12px;background:#222;border:1px solid #333;border-radius:12px;padding:3px 9px;color:#aaa}
+.pill{font-size:12px;padding:3px 9px;border-radius:12px;background:var(--border-subtle);color:var(--muted);vertical-align:middle}
+.pill-go{background:rgba(63,185,80,.15);color:var(--win)} .pill-warn{background:rgba(227,179,65,.15);color:var(--neutral)}
+.chips{display:flex;gap:6px;flex-wrap:wrap} .chip{font-size:12px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:3px 9px;color:var(--muted)}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0}
-.tile{background:#1a1a1a;border:1px solid #2e2e2e;border-radius:8px;padding:12px 14px}
-.tile .k{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em}
-.tile .v{font-size:34px;font-weight:700;margin:2px 0}
-.tile .s{font-size:12px;color:#888}
-.sec{font-size:12px;color:#aaa;text-transform:uppercase;letter-spacing:.05em;margin:4px 0 8px}
+.tile{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.tile .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.tile .v{font-size:34px;font-weight:700;margin:2px 0;font-family:var(--mono)}
+.tile .s{font-size:12px;color:var(--muted)}
+.sec{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:4px 0 8px;font-weight:600}
 .seg{display:flex;gap:6px;margin-bottom:12px} .seg label{margin:0} .seg input{display:none}
-.seg span{display:inline-block;padding:7px 14px;border:1px solid #3a3a3a;border-radius:4px;color:#bbb;background:#222;font-size:13px;cursor:pointer}
-.seg input:checked+span{background:#2b6cb0;border-color:#2b6cb0;color:#fff}
-summary{cursor:pointer;color:#aaa;font-size:13px} details .grid4{margin-top:10px}
-.bet{color:#68d391} .offer{color:#63b3ed} .wait{color:#a0aec0} .nobet{color:#fc8181} .muted{color:#888;font-size:13px}
-table{border-collapse:collapse;width:100%;font-size:13px} td,th{border-bottom:1px solid #333;padding:5px;text-align:left}
-.warn{color:#f6ad55}
-.tag{font-size:11px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:4px;background:#2d3748;color:#a0aec0}
-.tag.live{background:#9b2c2c;color:#fff}
+.seg span{display:inline-block;padding:7px 14px;border:1px solid var(--border);border-radius:4px;color:var(--muted);background:var(--bg);font-size:13px;cursor:pointer}
+.seg span:hover{border-color:var(--accent-dim)}
+.seg input:checked+span{background:rgba(var(--accent-rgb),.12);border-color:var(--accent);color:var(--accent)}
+summary{cursor:pointer;color:var(--muted);font-size:13px} details .grid4{margin-top:10px}
+.bet{color:var(--win)} .offer{color:var(--accent)} .wait{color:var(--muted)} .nobet{color:var(--loss)} .muted{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13px} td,th{border-bottom:1px solid var(--border-subtle);padding:5px;text-align:left}
+th{color:var(--muted);font-weight:600}
+.warn{color:var(--neutral)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:4px;background:var(--border-subtle);color:var(--muted)}
+.tag.live{background:var(--loss);color:#fff}
 </style></head><body>
-<h1>Half-time: 2+ more goals</h1>
+<div class="brand"><span class="logo">25Ten <span>Delta</span></span><span class="subtitle">Half-time: 2+ more goals</span></div>
 <div class="nav"><a href="/">Live</a> · <a href="/summary">Summary</a></div>
 {{ body|safe }}
 </body></html>"""
@@ -683,6 +699,12 @@ def results():
     h.append('<button>Save results</button>' if open_rows else '<p class="muted">Nothing waiting for a result.</p>')
     h.append("</form>")
     return render_template_string(PAGE, body="".join(h))
+
+
+@app.route("/icon.svg")
+def icon():
+    from flask import send_file
+    return send_file(Path(__file__).with_name("icon.svg"), mimetype="image/svg+xml")
 
 
 @app.route("/summary")

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Grovers
-Comment=Start the half-time reads app and open it
+Name=25Ten Delta
+Comment=Start the 25Ten Delta half-time app and open it
 Exec=__APP_DIR__/start_app.sh
-Icon=applications-games
+Icon=__APP_DIR__/icon.svg
 Terminal=false
 Categories=Utility;
