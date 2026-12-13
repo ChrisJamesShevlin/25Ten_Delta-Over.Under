@@ -20,7 +20,9 @@ import bf_live
 import orders
 import weather
 
-LOG = Path(__file__).parent / "reads_log.csv"
+LOG_DIR = Path(__file__).parent / "logs"   # its own git repo (private), gitignored here
+LOG_DIR.mkdir(exist_ok=True)
+LOG = LOG_DIR / "reads_log.csv"
 # first-half stats, split by team: (stem, label); each stem has _home and _away fields
 STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total shots"), ("sot", "Shots on target"),
          ("big_chances", "Big chances"), ("box_touches", "Touches in opp. box"), ("corners", "Corners"),
@@ -751,9 +753,11 @@ BACKUP_FILES = ["reads_log.csv", "orders_log.csv"]
 
 
 def _backup_logs():
-    """Commit + push ONLY the two log files to the private GitHub repo if they changed. Returns a short status."""
+    """Commit + push the two log files to the PRIVATE logs repo (logs/ is its own git repo) if they changed."""
     import subprocess
-    here = Path(__file__).parent
+    here = LOG_DIR
+    if not (here / ".git").exists():
+        return "logs/ is not a git repo: skipped"
     files = [f for f in BACKUP_FILES if (here / f).exists()]
     if not files:
         return "no logs yet"

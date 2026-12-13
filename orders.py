@@ -23,7 +23,7 @@ import bf_live
 import model
 from bf_live import betfair_api
 
-LOG = Path(__file__).parent / "orders_log.csv"
+LOG = Path(__file__).parent / "logs" / "orders_log.csv"   # private logs repo
 LOG_FIELDS = ["time", "mid", "match", "mode", "side", "event", "price", "best_back", "best_lay",
               "min_price", "minute_2h", "stake", "matched", "bet_id", "note"]
 OCFG = model.CONFIG["orders"]

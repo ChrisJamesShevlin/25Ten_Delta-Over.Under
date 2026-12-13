@@ -7,13 +7,16 @@ listMarketCatalogue and listMarketBook; order placement lives in orders.py.
 import importlib.util
 import difflib
 import re
+import os
 import sys
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 # Load ONLY betfair_api.py from the snooker project, by file path. Adding the
 # snooker folder to sys.path would let its app.py / model.py shadow ours.
-_spec = importlib.util.spec_from_file_location(
-    "betfair_api", "/home/chris/Documents/Python_Projects/Snooker/betfair_api.py")
+# Path comes from BETFAIR_API_PATH, else the sibling Snooker folder (../Snooker/betfair_api.py).
+_BF_PATH = os.environ.get("BETFAIR_API_PATH") or str(Path(__file__).resolve().parent.parent / "Snooker" / "betfair_api.py")
+_spec = importlib.util.spec_from_file_location("betfair_api", _BF_PATH)
 betfair_api = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(betfair_api)
 
