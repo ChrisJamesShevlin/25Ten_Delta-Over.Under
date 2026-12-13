@@ -15,6 +15,7 @@ from pathlib import Path
 from flask import Flask, request, redirect, render_template_string, jsonify
 
 import model
+import ht20
 import fs_live
 import bf_live
 import orders
@@ -423,7 +424,7 @@ th{color:var(--muted);font-weight:600}
 .tag.live{background:var(--loss);color:#fff}
 </style></head><body>
 <div class="brand"><span class="logo">25Ten <span>Delta</span></span><span class="subtitle">Half-time: 2+ more goals</span></div>
-<div class="nav"><a href="/">Live</a> · <a href="/summary">Summary</a></div>
+<div class="nav"><a href="/">Live</a> · <a href="/summary">Summary</a> · <a href="/ht20">2-0 bot</a></div>
 {{ body|safe }}
 </body></html>"""
 
@@ -703,6 +704,84 @@ def results():
     return render_template_string(PAGE, body="".join(h))
 
 
+HT20_BODY = """
+<h2 style="margin-top:6px">Today</h2><div class="card" id="b_fix"></div>
+<div class="tiles">
+ <div class="tile"><div class="k">Bot</div><div class="v" id="b_mode">-</div><div class="s" id="b_poll"></div></div>
+ <div class="tile"><div class="k">Balance</div><div class="v" id="b_bal">-</div><div class="s">available to bet</div></div>
+ <div class="tile"><div class="k">Bets today</div><div class="v" id="b_today">-</div><div class="s" id="b_cap"></div></div>
+ <div class="tile"><div class="k">Profit / loss</div><div class="v" id="b_pnl">-</div><div class="s" id="b_roi"></div></div>
+</div>
+<div class="muted" id="b_rule"></div>
+<div class="warn" id="b_err"></div>
+<h2>Working orders</h2><div class="card" id="b_orders"></div>
+<h2>Watching</h2><div class="card" id="b_watch"></div>
+<h2>Results</h2><div class="card" id="b_results"></div>
+<script>
+const $=id=>document.getElementById(id);
+const f2=x=>(x===''||x==null)?'-':(+x).toFixed(2);
+const money=x=>(x<0?'-':'')+'£'+Math.abs(x).toFixed(2);
+function table(head, rows){ if(!rows.length) return '<span class="muted">None</span>';
+  return '<table><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>'; }
+async function tick(){
+  let d; try{ d=await (await fetch('/ht20/state')).json(); }catch(e){ $('b_err').textContent='App not responding'; return; }
+  const s=d.state, c=d.cfg;
+  const ord2={live:0,half_time:0,not_started:1,finished:2,off:3};
+  const fx=[...d.fixtures].sort((a,b)=>(ord2[a.phase]??4)-(ord2[b.phase]??4));
+  $('b_fix').innerHTML=fx.length?'<table>'+fx.map(m=>{
+    const hit=m.goals!=null&&m.goals>=3, fin=m.phase==='finished';
+    const pct=hit?100:(m.o25_p!=null?Math.round(m.o25_p*100):null);
+    const col=hit?'var(--win)':(fin?'var(--loss)':'var(--accent)');
+    const lab=hit?'HIT':(fin?'MISSED':(pct==null?'no price':pct+'%'));
+    const st=m.phase==='half_time'?'<span class="tag live">HT</span>':(m.phase==='live'?'<span class="tag live">'+m.status+"'</span>":(fin?'<span class="tag">FT</span>':m.status));
+    const bar='<div style="position:relative;height:18px;background:var(--bg);border:1px solid var(--border);border-radius:9px;overflow:hidden;min-width:220px">'+
+      '<div style="width:'+(fin&&!hit?100:(pct||0))+'%;height:100%;background:'+col+';opacity:'+(hit||fin?0.85:0.55)+'"></div>'+
+      '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text)">'+lab+'</div></div>';
+    return '<tr><td>'+m.league+'</td><td>'+m.home+' v '+m.away+'</td><td>'+st+'</td><td style="font-family:var(--mono)">'+(m.score||'-')+'</td><td style="width:40%">'+bar+'</td></tr>';
+  }).join('')+'</table><div class="muted" style="margin-top:6px">Bar = Betfair chance of Over 2.5 goals in the match (mid of back and lay), refreshed every 30s in play. HIT once 3 goals are in.</div>':'<span class="muted">No fixtures today in the four leagues (or first scan still running)</span>';
+  $('b_mode').textContent=s.running?s.mode:'OFF'; $('b_mode').className='v '+(s.running?(s.mode==='LIVE'?'bet':'wait'):'nobet');
+  $('b_poll').textContent=s.last_poll?('last scan '+s.last_poll+' · next '+(s.next_poll||'-')):'starting...';
+  $('b_bal').textContent=s.balance==null?'-':money(s.balance);
+  $('b_today').textContent=s.today_bets; $('b_cap').textContent='cap '+c.max_bets_per_day+' · stake £'+(+c.stake).toFixed(2);
+  $('b_rule').textContent='Rule: 2-0 at half-time and Over 3.5 below '+f2(c.over_max)+' → back Under 3.5. Offer inside the spread during the break, ramp to best back, take at the restart if still '+f2(c.under_min)+' or better. Cancel on a goal.';
+  $('b_err').textContent=s.error||'';
+  const working=d.bets.filter(b=>['offering','taking','starting'].includes(b.status));
+  $('b_orders').innerHTML=table(['Match','League','Status','Our price','Best back','Best lay','Over 3.5 now','Matched','Note'],
+    working.map(b=>[b.match,b.league,'<span class="offer">'+b.status+'</span>',f2(b.price),f2(b.best_back),f2(b.best_lay),f2(b.over_now),'£'+f2(b.matched||0),b.note||'']));
+  const order={half_time:0,live:1,not_started:2,finished:3,off:4};
+  const ms=[...s.matches].sort((a,b)=>(order[a.phase]??5)-(order[b.phase]??5));
+  $('b_watch').innerHTML=table(['League','Match','Status','Score','Note'],ms.map(m=>{
+    const two=/^(2-0|0-2)$/.test(m.score), b=d.bets.find(x=>x.mid===m.mid);
+    let note=''; if(b) note=b.decision==='BET'?'<span class="bet">bet: '+b.status+'</span>':'<span class="muted">skipped: '+b.note+'</span>';
+    else if(m.phase==='half_time'&&two) note='<span class="warn">2-0 at half-time: checking</span>';
+    else if(m.phase==='live'&&two) note='<span class="muted">2-0 now, waiting for half-time</span>';
+    const st=m.phase==='half_time'?'<span class="tag live">HT</span>':(m.phase==='live'?'<span class="tag live">'+m.status+"'</span>":m.status);
+    return [m.league,m.home+' v '+m.away,st,m.score||'-',note]; }));
+  const done=[...d.bets].reverse();
+  let staked=0,pnl=0,n=0,w=0; done.forEach(b=>{ if(b.result&&+b.matched>0){ n++; staked+=+b.matched; pnl+=+b.pnl; if(b.result==='WON') w++; }});
+  $('b_pnl').textContent=n?money(pnl):'-'; $('b_pnl').className='v '+(n?(pnl>=0?'bet':'nobet'):'');
+  $('b_roi').textContent=n?(n+' settled · '+w+' won · ROI '+(pnl/staked*100).toFixed(1)+'%'):'no settled bets yet';
+  $('b_results').innerHTML=table(['Date','Match','League','HT','Decision','Over 3.5 at HT','Under price','Matched','FT','Result','P/L','Note'],
+    done.map(b=>[b.date,b.match,b.league,b.ht_score||'',b.decision==='BET'?'BET':'<span class="muted">skip</span>',f2(b.over_back),f2(b.avg_price),
+      +b.matched>0?'£'+f2(b.matched):'-',b.ft_score||'-',b.result?('<span class="'+(b.result==='WON'?'bet':'nobet')+'">'+b.result+'</span>'):'-',
+      b.result&&+b.matched>0?money(+b.pnl):'-',b.note||'']));
+}
+tick(); setInterval(tick,5000);
+</script>"""
+
+
+@app.route("/ht20")
+def ht20_page():
+    return render_template_string(PAGE, body=HT20_BODY)
+
+
+@app.route("/ht20/state")
+def ht20_state():
+    st = {k: v for k, v in ht20.STATE.items()}
+    cfg = {k: v for k, v in ht20.CFG.items() if not k.startswith("_")}
+    return jsonify({"state": st, "cfg": cfg, "bets": ht20.bets(), "fixtures": ht20.fixtures()})
+
+
 @app.route("/icon.svg")
 def icon():
     from flask import send_file
@@ -749,7 +828,7 @@ def summary():
 
 
 BACKUP_SECONDS = 1800
-BACKUP_FILES = ["reads_log.csv", "orders_log.csv"]
+BACKUP_FILES = ["reads_log.csv", "orders_log.csv", "ht20_bets.csv", "ht20_events.csv"]
 
 
 def _backup_logs():
@@ -785,4 +864,5 @@ def _backup_loop():
 if __name__ == "__main__":
     threading.Thread(target=_result_loop, daemon=True).start()
     threading.Thread(target=_backup_loop, daemon=True).start()
+    ht20.start()
     app.run(host="127.0.0.1", port=8060, debug=False)
