@@ -80,34 +80,41 @@ def find_markets(home, away):
         if m.get("event", {}).get("name") != best:
             continue
         mtype = m.get("description", {}).get("marketType")
-        sel = next((r["selectionId"] for r in m.get("runners", []) if r.get("runnerName") == MARKETS.get(mtype)), None)
-        if mtype in MARKETS and sel:
-            out[mtype] = (m["marketId"], sel)
+        if mtype not in MARKETS:
+            continue
+        runners = {r.get("runnerName"): r["selectionId"] for r in m.get("runners", [])}
+        over, under = runners.get(MARKETS[mtype]), runners.get(MARKETS[mtype].replace("Over", "Under"))
+        if over:
+            out[mtype] = (m["marketId"], over)
+        if under:
+            out[mtype + "_U"] = (m["marketId"], under)   # the Under runner of the same market
     return out
 
 
 def prices(markets):
-    """{'OVER_UNDER_15': {back, lay, ltp, matched, inplay, status}, ...}"""
+    """{'OVER_UNDER_15': {back, lay, ltp, matched, inplay, status}, 'OVER_UNDER_15_U': {...Under runner}, ...}"""
     if not markets:
         return {}
-    ids = {mid: (mtype, sel) for mtype, (mid, sel) in markets.items()}
+    ids = {}   # market id -> [(key, selection id)]: Over and Under runners share one market
+    for key, (mid, sel) in markets.items():
+        ids.setdefault(mid, []).append((key, sel))
     books = betfair_api.list_market_book(list(ids), ["EX_BEST_OFFERS"])
     out = {}
     for b in books:
-        mtype, sel = ids[b["marketId"]]
-        r = next((x for x in b.get("runners", []) if x["selectionId"] == sel), {})
-        ex = r.get("ex", {})
-        back = ex.get("availableToBack") or []
-        lay = ex.get("availableToLay") or []
-        out[mtype] = {
-            "back": back[0]["price"] if back else None,
-            "back_size": round(back[0]["size"]) if back else None,
-            "lay": lay[0]["price"] if lay else None,
-            "ltp": r.get("lastPriceTraded"),
-            "matched": round(b.get("totalMatched") or 0),
-            "inplay": b.get("inplay"),
-            "status": b.get("status"),
-        }
+        for key, sel in ids[b["marketId"]]:
+            r = next((x for x in b.get("runners", []) if x["selectionId"] == sel), {})
+            ex = r.get("ex", {})
+            back = ex.get("availableToBack") or []
+            lay = ex.get("availableToLay") or []
+            out[key] = {
+                "back": back[0]["price"] if back else None,
+                "back_size": round(back[0]["size"]) if back else None,
+                "lay": lay[0]["price"] if lay else None,
+                "ltp": r.get("lastPriceTraded"),
+                "matched": round(b.get("totalMatched") or 0),
+                "inplay": b.get("inplay"),
+                "status": b.get("status"),
+            }
     return out
 
 

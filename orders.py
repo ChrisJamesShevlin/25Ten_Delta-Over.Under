@@ -24,7 +24,7 @@ import model
 from bf_live import betfair_api
 
 LOG = Path(__file__).parent / "orders_log.csv"
-LOG_FIELDS = ["time", "mid", "match", "mode", "event", "price", "best_back", "best_lay",
+LOG_FIELDS = ["time", "mid", "match", "mode", "side", "event", "price", "best_back", "best_lay",
               "min_price", "minute_2h", "stake", "matched", "bet_id", "note"]
 OCFG = model.CONFIG["orders"]
 ORDERS = {}          # mid -> status dict (shown in the app)
@@ -70,14 +70,14 @@ def target(best_back, best_lay, floor, frac):
     return max(betfair_api.round_to_tick(hi - frac * (hi - lo), "up"), lo)
 
 
-def start(mid, match_name, markets, inputs, get_state, stake=None, market_key="OVER_UNDER_15"):
+def start(mid, match_name, markets, inputs, get_state, stake=None, market_key="OVER_UNDER_15", side="OVER"):
     """Start the worker for one match. inputs = dict(league, tempo, reads, pre_o25).
     get_state() -> current WATCH state dict (phase, minute_2h, score). Returns (ok, message)."""
     with _lock:
         if mid in ORDERS and ORDERS[mid]["status"] not in ("cancelled", "error", "expired"):
             return False, "already an order for this match"
-        if market_key not in markets:
-            return False, f"no Betfair {market_key} market found"
+        if market_key not in markets or (side == "UNDER" and market_key + "_U" not in markets):
+            return False, f"no Betfair {market_key} {side.lower()} runner found"
         dry = OCFG["dry_run"]
         stake = float(OCFG["stake"] if stake is None else stake)
         if stake < 1:
@@ -89,9 +89,10 @@ def start(mid, match_name, markets, inputs, get_state, stake=None, market_key="O
             bal = float(funds.get("availableToBetBalance") or 0)
             if bal < stake:
                 return False, f"balance £{bal:.2f} is below the £{stake:.2f} stake"
-        ORDERS[mid] = {"status": "starting", "mode": "DRY RUN" if dry else "LIVE", "match": match_name,
+        ORDERS[mid] = {"status": "starting", "mode": "DRY RUN" if dry else "LIVE", "match": match_name, "side": side,
                        "price": None, "matched": 0.0, "stake": stake, "min_price": None, "note": ""}
-    threading.Thread(target=_run, args=(mid, match_name, markets[market_key], inputs, get_state, dry, stake, market_key),
+    mk = {k: markets[k] for k in (market_key, market_key + "_U") if k in markets}
+    threading.Thread(target=_run, args=(mid, match_name, mk, inputs, get_state, dry, stake, market_key, side),
                      daemon=True).start()
     return True, "started"
 
@@ -101,13 +102,14 @@ def cancel(mid):
         ORDERS[mid]["cancel_requested"] = True
 
 
-def _run(mid, match_name, market, inputs, get_state, dry, stake, market_key="OVER_UNDER_15"):
-    market_id, sel = market
+def _run(mid, match_name, markets, inputs, get_state, dry, stake, market_key="OVER_UNDER_15", side="OVER"):
+    my_key = market_key + "_U" if side == "UNDER" else market_key
+    market_id, sel = markets[my_key]
     o = ORDERS[mid]
     mode = o["mode"]
     t0 = time.time()
     bet_id, price = None, None
-    base = {"mid": mid, "match": match_name, "mode": mode, "stake": stake}
+    base = {"mid": mid, "match": match_name, "mode": mode, "stake": stake, "side": side}
     # A replace leaves the matched part under the OLD bet id; carry it so matched/avg cover every bet id.
     prior = {"m": 0.0, "v": 0.0}
 
@@ -148,13 +150,17 @@ def _run(mid, match_name, market, inputs, get_state, dry, stake, market_key="OVE
                 finish("cancelled" if o["matched"] == 0 else "part-matched, rest cancelled", reason)
                 return
 
-            px = bf_live.prices({market_key: market}).get(market_key) or {}
+            allpx = bf_live.prices(markets)
+            ov, un = allpx.get(market_key) or {}, allpx.get(market_key + "_U") or {}
+            res = model.evaluate(inputs["league"], minute, inputs["tempo"], inputs["reads"], ov.get("back"),
+                                 inputs.get("pre_o25"), inputs.get("red_cards", 0), inputs.get("stats"), ov.get("lay"),
+                                 inputs.get("ht_score", "0-0"), un.get("back"), un.get("lay"))
+            px = un if side == "UNDER" else ov
             bb, bl = px.get("back"), px.get("lay")
-            res = model.evaluate(inputs["league"], minute, inputs["tempo"], inputs["reads"], bb, inputs.get("pre_o25"),
-                                 inputs.get("red_cards", 0), inputs.get("stats"), bl, inputs.get("ht_score", "0-0"))
             floor = res["min_price"]
-            if res["verdict"] == "NO BET":
-                reason = "verdict turned NO BET: " + "; ".join(res["reasons"])
+            if res["verdict"] == "NO BET" or res.get("side") != side:
+                reason = ("verdict turned NO BET: " + "; ".join(res["reasons"]) if res["verdict"] == "NO BET"
+                          else f"verdict switched from {side} to {res.get('side')}")
                 if bet_id and not dry:
                     try:
                         betfair_api.cancel_order(market_id, bet_id)

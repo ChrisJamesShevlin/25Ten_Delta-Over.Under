@@ -137,7 +137,8 @@ def ratings_from_reads(reads):
     return out
 
 
-def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None, lay=None, state="0-0"):
+def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0, stats=None, lay=None, state="0-0",
+             under_price=None, under_lay=None):
     """league: key in CONFIG['leagues']; minute: minutes into the 2nd half (0 = restart);
     tempo: 1-3; reads: list of "group:option" keys (see config read_groups); price: Over 1.5 price on offer;
     pre_o25: pre-match Over 2.5 price (optional)."""
@@ -155,10 +156,13 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
     p2_neutral = start_p2(league, pre_o25, state)[0]   # same match, no stats/tempo/reads: the "average read"
     base_rate = rate_from_p2(p2_start)
 
-    signals = []   # YOUR inputs pointing to goals (stats/red cards never count: the market sees them)
+    signals = []         # YOUR inputs pointing to goals (stats/red cards never count: the market sees them)
+    signals_under = []   # YOUR inputs pointing to a quiet 2nd half (fewer than 2 more goals)
     theme = lambda key: CONFIG["themes"]["map"].get(key, key)
     if tempo >= 3:
         signals.append((theme("tempo"), CONFIG["tempo"][str(tempo)]["label"]))
+    elif tempo <= 1:
+        signals_under.append((theme("tempo"), CONFIG["tempo"][str(tempo)]["label"]))
     mult = CONFIG["tempo"][str(tempo)]["mult"]
     applied.append((CONFIG["tempo"][str(tempo)]["label"], CONFIG["tempo"][str(tempo)]["mult"]))
     for k in reads:
@@ -170,6 +174,8 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
             applied.append((label, m))
         if m > 1.0:
             signals.append((theme(k.split(":")[0]), label))
+        elif m < 1.0:
+            signals_under.append((theme(k.split(":")[0]), label))
     rt = ratings_from_reads(reads)
     if rt:
         rc = CONFIG["ratings"]
@@ -178,6 +184,8 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         gap = abs(g("mid_home") - g("mid_away"))
         if threat >= CONFIG["anchor"].get("ratings_signal_threat", 2):
             signals.append((theme("ratings"), f"team ratings (goal threat {threat:+d})"))
+        elif threat <= -CONFIG["anchor"].get("ratings_signal_threat", 2):
+            signals_under.append((theme("ratings"), f"team ratings (goal threat {threat:+d})"))
         m = math.exp(rc["per_threat_point"] * threat + rc["per_midfield_gap_point"] * gap)
         if m != 1.0:
             mult *= m
@@ -235,40 +243,68 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
         "price": price,
         "signals": [f"{t}: {lab}" for t, lab in signals],
         "themes": sorted({t for t, _ in signals}),
+        "signals_under": [f"{t}: {lab}" for t, lab in signals_under],
+        "themes_under": sorted({t for t, _ in signals_under}),
     }
 
     reasons = []
-    if tempo < 2:
-        reasons.append("tempo 1 (slow): no bet")
     if minute > CONFIG["max_minute"]:
         reasons.append(f"more than {CONFIG['max_minute']} min after the restart")
     if state not in CONFIG.get("supported_states", ["0-0"]):
         reasons.append(f"half-time score {state} is not covered")
     need_sig = CONFIG.get("anchor", {}).get("min_signals", 1)
-    themes = out["themes"]
-    if not reasons and len(themes) < need_sig:
-        reasons.append(f"your signals cover {len(themes)} theme{'' if len(themes) == 1 else 's'}"
-                       f"{' (' + ', '.join(themes) + ')' if themes else ''}; a bet needs signals from at least {need_sig} different themes")
     need = CONFIG.get("anchor", {}).get("min_thesis_pts", 2.0)
-    if not reasons and out["thesis_pts"] < need:
-        vs = "the market" if out["market_p"] is not None else "an average read"
-        reasons.append(f"our thesis is {out['thesis_pts']:+.1f} pts vs {vs}; a bet needs at least +{need:.0f} pts")
+    pts = out["thesis_pts"]
+    vs = "the market" if out["market_p"] is not None else "an average read"
+    # Three outcomes: value OVER, value UNDER, or no value. Same rules both ways (2 themes + the points line).
+    side = None
+    if not reasons and not out["themes"] and not out["themes_under"]:
+        reasons.append("no signals from your reads either way; a bet needs signals from at least "
+                       f"{need_sig} different themes")
+    if not reasons:
+        if pts >= 0:
+            th = out["themes"]
+            if len(th) < need_sig:
+                reasons.append(f"your goal signals cover {len(th)} theme{'' if len(th) == 1 else 's'}"
+                               f"{' (' + ', '.join(th) + ')' if th else ''}; a bet needs signals from at least {need_sig} different themes")
+            elif pts < need:
+                reasons.append(f"our chance is {pts:+.1f} pts vs {vs}; an Over bet needs at least +{need:.0f} pts")
+            else:
+                side = "OVER"
+        else:
+            th = out["themes_under"]
+            if len(th) < need_sig:
+                reasons.append(f"your quiet-game signals cover {len(th)} theme{'' if len(th) == 1 else 's'}"
+                               f"{' (' + ', '.join(th) + ')' if th else ''}; an Under bet needs signals from at least {need_sig} different themes")
+            elif -pts < need:
+                reasons.append(f"our chance is {pts:+.1f} pts vs {vs}; an Under bet needs at least -{need:.0f} pts")
+            else:
+                side = "UNDER"
+    out["side"] = side
+    out["min_price_over"] = out["min_price"]
+    q = 1 - p
+    out["min_price_under"] = break_even(q) if q > 0 else float("inf")
+    if side == "UNDER":
+        out["min_price"] = out["min_price_under"]
+        price = under_price
+    out["side_price"] = price
+    lab = "Under" if side == "UNDER" else "Over"
     # We OFFER our own price (resting order), so a market price below our minimum
     # is not a reason to skip: it just means the offer has to wait for a layer.
     if reasons:
         verdict = "NO BET"
     elif price is not None and price >= out["min_price"]:
         verdict = "TAKE"      # market already at/above our minimum: likely to match
-        reasons = [f"market back {price:.2f} is at or above our minimum {out['min_price']:.2f}"]
+        reasons = [f"{lab}: market back {price:.2f} is at or above our minimum {out['min_price']:.2f}"]
     else:
         verdict = "OFFER"     # rest at our price and see if it is matched by the cut-off
-        reasons = [(f"market back {price:.2f} is below our minimum {out['min_price']:.2f}: offer at "
+        reasons = [(f"{lab}: market back {price:.2f} is below our minimum {out['min_price']:.2f}: offer at "
                     f"{out['min_price']:.2f} or better and wait for a layer") if price is not None
-                   else f"no market price yet: offer at {out['min_price']:.2f} or better"]
+                   else f"{lab}: no market price yet: offer at {out['min_price']:.2f} or better"]
     out["verdict"] = verdict
     out["reasons"] = reasons
     if price is not None:
-        out["edge_pp"] = (p - 1 / price) * 100
-        out["ev_pct"] = (p * (price - 1) * (1 - COMMISSION) - (1 - p)) * 100
-        out["above_check"] = price > out["check_price"]
+        ps = q if side == "UNDER" else p
+        out["edge_pp"] = (ps - 1 / price) * 100
+        out["ev_pct"] = (ps * (price - 1) * (1 - COMMISSION) - (1 - ps)) * 100
     return out

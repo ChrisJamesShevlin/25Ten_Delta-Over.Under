@@ -29,7 +29,7 @@ STATS = [("xg", "First-half xG"), ("xgot", "xG on target"), ("shots", "Total sho
 STAT_FIELDS = [f"{k}_{side}" for k, _ in STATS for side in ("home", "away")]
 FIELDS = ["id", "logged_at", "auto", "mid", "league", "home", "away", "ht_score", "line", "minute", "tempo", "reads", *[k for k, _ in model.CONFIG["ratings"]["keys"]], "pre_o25", "pre_o25_source",
           "weather_suggested", *STAT_FIELDS,
-          "price", "lay", "bf_matched", "model_p", "fair", "min_price", "check_price", "signals", "themes", "verdict",
+          "price", "lay", "bf_matched", "model_p", "fair", "min_price", "check_price", "signals", "themes", "themes_under", "under_price", "side", "verdict",
           "bet", "stake", "bet_price", "order_status",
           "notes", "final_goals", "result"]
 LOG_LOCK = threading.Lock()
@@ -60,6 +60,11 @@ def _target(ht_score=None):
 
 def _tmarket():
     return (WATCH.get("bf") or {}).get(_target()[1]) or {}
+
+
+def _umarket():
+    """The Under runner of the same Over/Under market."""
+    return (WATCH.get("bf") or {}).get(_target()[1] + "_U") or {}
 
 
 def _result(final_goals, ht_score):
@@ -165,8 +170,10 @@ def _auto_log(mid, force=False):
     m2 = st.get("minute_2h") if st.get("phase") == "second_half" else 0
     stats = st.get("stats") or {}
     red = (stats.get("red_cards_home") or 0) + (stats.get("red_cards_away") or 0)
+    u = _umarket()
     res = model.evaluate(WATCH["league"], m2 or 0, num(inp["tempo"], int) or 2, inp["reads"], o15.get("back"),
-                         WATCH.get("pre_o25"), red, stats, o15.get("lay"), WATCH.get("ht_score"))
+                         WATCH.get("pre_o25"), red, stats, o15.get("lay"), WATCH.get("ht_score"),
+                         u.get("back"), u.get("lay"))
     verdict = res["verdict"] if inp["tempo"] else "NO BET (tempo not picked)"
     o = orders.ORDERS.get(mid) or {}
     row = {"auto": "yes", "mid": mid, "league": WATCH["league"], "home": st.get("home", ""), "away": st.get("away", ""),
@@ -177,7 +184,9 @@ def _auto_log(mid, force=False):
            **{k: stats.get(k, "") for k in STAT_FIELDS},
            "price": o15.get("back") or "", "lay": o15.get("lay") or "", "bf_matched": o15.get("matched") or "",
            "model_p": f'{res["p"]:.4f}', "fair": f'{res["fair"]:.2f}', "min_price": f'{res["min_price"]:.2f}',
-           "check_price": f'{res["check_price"]:.2f}', "signals": len(res["signals"]), "themes": len(res["themes"]), "verdict": verdict,
+           "check_price": f'{res["check_price"]:.2f}', "signals": len(res["signals"]), "themes": len(res["themes"]),
+           "themes_under": len(res["themes_under"]), "under_price": u.get("back") or "",
+           "side": res["side"] or "", "verdict": verdict,
            "bet": "yes" if (o.get("matched") or 0) > 0 else "no", "stake": o.get("matched") or "",
            "bet_price": o.get("avg_price") or "", "order_status": o.get("status", "")}
     with LOG_LOCK:
@@ -280,13 +289,13 @@ def order():
     if not mid:
         return jsonify({"ok": False, "msg": "not watching a match"})
     data, _ = parse_form()
-    o15 = _tmarket()
+    o15, u = _tmarket(), _umarket()
     st = WATCH.get("state") or {}
     ht = WATCH.get("ht_score")
     minute = st.get("minute_2h") or 0
     res = model.evaluate(data["league"], minute, num(data["tempo"], int) or 2, data["reads"],
                          o15.get("back"), num(data["pre_o25"]), num(data.get("red_cards_total")) or 0, data["stats"],
-                         o15.get("lay"), ht or "0-0")
+                         o15.get("lay"), ht or "0-0", u.get("back"), u.get("lay"))
     if not data["tempo"]:
         return jsonify({"ok": False, "msg": "pick your tempo read first"})
     if not ht or st.get("score") != ht:
@@ -302,7 +311,7 @@ def order():
         return jsonify({"ok": False, "msg": "enter a stake"})
     ok, msg = orders.start(mid, f'{data["home"]} v {data["away"]}', WATCH.get("markets") or {}, inputs,
                            lambda: WATCH.get("state") if WATCH["mid"] == mid else {"phase": "finished"}, stake,
-                           _target()[1])
+                           _target()[1], res["side"])
     return jsonify({"ok": ok, "msg": msg})
 
 
@@ -333,7 +342,7 @@ def calc():
     short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
              "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
     keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
-            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor", "signals", "themes")
+            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor", "signals", "themes", "signals_under", "themes_under", "side", "side_price")
     return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
@@ -478,7 +487,8 @@ def form_html(f, res):
     h.extend(read_select(g) for g in cfg["read_groups"] if g["key"] == "weather")
     for k, lab, typ in [("home", "Home", "text"), ("away", "Away", "text"), ("minute", "Minutes into 2nd half", "number"),
                         ("pre_o25", "Pre-match Over 2.5", "number"), ("ht_score", "Half-time score", "text"),
-                        ("price", "Over (HT goals + 1.5) back price", "number")]:
+                        ("price", "Over (HT goals + 1.5) back price", "number"),
+                        ("under_price", "Under (HT goals + 1.5) back price", "number")]:
         h.append(f'<div><label>{lab}</label><input name="{k}" type="{typ}" step="0.01" '
                  f'value="{f.get(k, {"minute": "0", "ht_score": "0-0"}.get(k, ""))}"></div>')
     for k, lab in STATS:
@@ -501,7 +511,7 @@ def form_html(f, res):
             '<div class="tiles">'
             f'<div class="tile"><div class="k">Verdict</div><div class="v {cls}">{res["verdict"]}</div></div>'
             f'<div class="tile"><div class="k">Price entered</div><div class="v">{price}</div></div>'
-            + (f'<div class="tile"><div class="k">Value</div><div class="v bet">YES</div><div class="s">we offer at {res["min_price"]:.2f} or better</div></div>'
+            + (f'<div class="tile"><div class="k">Value</div><div class="v bet">{res["side"]}</div><div class="s">back {res["side"].title()} at {res["min_price"]:.2f} or better</div></div>'
                if res["verdict"] in ("TAKE", "OFFER") else
                '<div class="tile"><div class="k">Value</div><div class="v nobet">NO</div><div class="s">' + "; ".join(res["reasons"]) + '</div></div>') +
             f'<div class="tile"><div class="k">Chance of 2+ goals</div><div class="v">{res["p"]*100:.0f}%</div>'
@@ -537,6 +547,8 @@ async function poll(){
     $('k_back').textContent='Betfair back '+lineTxt+(d.ht_score?' (HT '+d.ht_score+')':'');
     if(d.pre_o25) setv('pre_o25',d.pre_o25);
     if(o15&&o15.back) setv('price',o15.back);
+    const u15=(d.bf||{})[d.line_key+'_U']; underTxt='Under '+d.line;
+    if(u15&&u15.back) setv('under_price',u15.back);
     const chips=[];
     if(w) chips.push(w.temp_c+'°C · '+w.suggest+(weatherTouched?' (yours)':''));
     if(o15) chips.push('£'+(o15.matched/1000).toFixed(1)+'k matched');
@@ -546,7 +558,7 @@ async function poll(){
     if(d.error||d.bf_error) chips.push('<span class=warn>'+(d.error||d.bf_error)+'</span>');
     $('chips').innerHTML=chips.map(c=>'<span class=chip>'+c+'</span>').join('');
     $('v_back').textContent=o15&&o15.back?o15.back.toFixed(2):'-';
-    $('s_back').textContent=o15?('lay '+o15.lay+' · £'+o15.back_size+' available'):(d.bf_error||'loading');
+    $('s_back').textContent=o15?('lay '+o15.lay+' · £'+o15.back_size+' available'+(u15&&u15.back?' · '+underTxt+' back '+u15.back.toFixed(2):'')):(d.bf_error||'loading');
     const wsel=[...document.querySelectorAll('select[name=reads]')].find(x=>x.options[0].value.startsWith('weather:'));
     if(w&&wsel&&!weatherTouched) wsel.value='weather:'+w.suggest;
     const o=d.order;
@@ -555,7 +567,7 @@ async function poll(){
     await liveCalc();
   }catch(e){}
 }
-let lineTxt='Over 1.5';
+let lineTxt='Over 1.5', underTxt='Under 1.5', betSide=null;
 document.addEventListener('change',e=>{ if(e.isTrusted&&e.target.name==='reads'&&e.target.value.startsWith('weather:')) weatherTouched=true; });
 async function liveCalc(){
   const f=document.querySelector('form[action="/"]');
@@ -565,20 +577,22 @@ async function liveCalc(){
   $('s_verdict').textContent=v.short||'';
   $('offerbtn').disabled=!(v.verdict==='TAKE'||v.verdict==='OFFER');
   const yes=(v.verdict==='TAKE'||v.verdict==='OFFER');
-  $('v_min').textContent=v.verdict==='WAIT'?'-':(yes?'YES':'NO'); $('v_min').className='v '+(v.verdict==='WAIT'?'wait':(yes?'bet':'nobet'));
-  $('s_min').textContent=yes?('we offer at '+v.min_price.toFixed(2)+' or better'):(v.verdict==='WAIT'?'at half-time':'');
+  betSide=v.side;
+  $('v_min').textContent=v.verdict==='WAIT'?'-':(yes?v.side:'NO'); $('v_min').className='v '+(v.verdict==='WAIT'?'wait':(yes?'bet':'nobet'));
+  $('s_min').textContent=yes?('back '+(v.side==='UNDER'?underTxt:lineTxt)+' at '+v.min_price.toFixed(2)+' or better'):(v.verdict==='WAIT'?'at half-time':'');
   $('v_p').textContent=(v.p*100).toFixed(0)+'%'; $('s_p').textContent='exp. goals '+v.lam.toFixed(2)+' rest of match';
   const wx=last&&last.weather;
   $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
     ''+
     (wx?'<br>Weather: '+wx.town+' '+wx.temp_c+'°C, rain 3h '+wx.rain_3h_mm+'mm / 24h '+wx.rain_24h_mm+'mm, wind '+wx.wind_kmh+' km/h (gusts '+wx.gust_kmh+') → '+wx.suggest+' ('+wx.why+')':'')+
     '<br>Your signals pointing to goals ('+(v.themes||[]).length+' themes): '+((v.signals||[]).join(', ')||'none')+
+    '<br>Your signals pointing to a quiet 2nd half ('+(v.themes_under||[]).length+' themes): '+((v.signals_under||[]).join(', ')||'none')+
     '<br>Applied: '+(v.applied||[]).map(a=>a[0]+' ×'+a[1].toFixed(3)).join(', ')+
     ((v.stat_detail||[]).length?'<br>First-half stats (measured weights, change in log-odds): '+v.stat_detail.map(x=>x[0].replace(' (both)','')+' '+x[1]+' ('+(x[2]>=0?'+':'')+x[2].toFixed(3)+')').join(', '):'');
 }
 async function offer(){
   const stk=$('stakebox').value;
-  if(!confirm('Offer £'+stk+' on '+lineTxt+' at our price? This is a real bet on Betfair.')) return;
+  if(!confirm('Offer £'+stk+' on '+(betSide==='UNDER'?underTxt:lineTxt)+' at our price? This is a real bet on Betfair.')) return;
   const fd=new FormData(document.querySelector('form[action="/"]')); fd.append('order_stake',stk);
   const v=await (await fetch('/order',{method:'POST',body:fd})).json();
   $('orderline').textContent=(v.ok?'Order started: ':'Not placed: ')+v.msg; poll();
@@ -589,16 +603,16 @@ poll(); setInterval(poll,10000);
 </script>"""
 
 
-def _live_lay(data):
+def _live_lay(data, under=False):
     """Best lay from the live Betfair poll when the form is for the watched match (form only carries the back)."""
     if WATCH.get("mid") and data.get("mid") == WATCH["mid"]:
-        return _tmarket().get("lay")
+        return (_umarket() if under else _tmarket()).get("lay")
     return None
 
 
 def parse_form():
     f = request.form
-    data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "pre_o25", "notes", "bet", "stake", "ht_score"] + STAT_FIELDS}
+    data = {k: f.get(k, "") for k in ["mid", "league", "home", "away", "minute", "tempo", "price", "under_price", "pre_o25", "notes", "bet", "stake", "ht_score"] + STAT_FIELDS}
     if WATCH.get("mid") and data["mid"] == WATCH["mid"] and WATCH.get("ht_score"):
         data["ht_score"] = WATCH["ht_score"]
     data["ht_score"] = data["ht_score"] or "0-0"
@@ -607,7 +621,8 @@ def parse_form():
     data["stats"] = {k: num(data[k]) for k in STAT_FIELDS}
     res = model.evaluate(data["league"], num(data["minute"], int) or 0, num(data["tempo"], int) or 2,
                          data["reads"], num(data["price"]), num(data["pre_o25"]),
-                         num(data.get("red_cards_total")) or 0, data["stats"], _live_lay(data), data["ht_score"])
+                         num(data.get("red_cards_total")) or 0, data["stats"], _live_lay(data), data["ht_score"],
+                         num(data["under_price"]), _live_lay(data, under=True))
     # reference: break-even for an average match at this HT score in this league at this minute (no O2.5, tempo, reads)
     res["league_be"] = model.evaluate(data["league"], num(data["minute"], int) or 0, 2, [], state=data["ht_score"])["min_price"]
     return data, res
@@ -635,6 +650,7 @@ def index():
             **{s: data[s] for s in STAT_FIELDS},
             "price": data["price"], "model_p": f'{res["p"]:.4f}', "fair": f'{res["fair"]:.2f}',
             "min_price": f'{res["min_price"]:.2f}', "check_price": f'{res["check_price"]:.2f}',
+            "under_price": data["under_price"], "side": res["side"] or "",
             "verdict": res["verdict"], "bet": data["bet"], "stake": data["stake"],
             "notes": data["notes"], "final_goals": "", "result": "",
         })
@@ -672,7 +688,7 @@ def results():
 def summary():
     rows = [r for r in read_log() if r["final_goals"] != ""]
     h = [f'<h2>Settled reads: {len(rows)}</h2><p class="muted">Judge nothing before about 100 rated games. '
-         'SE = standard error of the hit rate.</p><table><tr><th>Group</th><th>n</th><th>Hit rate</th><th>SE</th>'
+         'SE = standard error of the 2+ goals rate.</p><table><tr><th>Group</th><th>n</th><th>2+ goals rate</th><th>SE</th>'
          '<th>Model said</th><th>Price said</th><th>P&amp;L per £1 (bets only)</th></tr>']
 
     def line(name, rs):
@@ -684,14 +700,20 @@ def summary():
         model_p = sum(float(r["model_p"]) for r in rs) / n
         priced = [r for r in rs if num(r["price"])]
         price_p = (sum(1 / float(r["price"]) for r in priced) / len(priced)) if priced else None
-        bets = [r for r in rs if r["bet"] == "yes" and num(r["price"])]
-        bp = lambda r: float(r.get("bet_price") or r["price"])   # matched price when the app placed it
-        pnl = (sum(((bp(r) - 1) * (1 - model.COMMISSION)) if r["result"] == "over" else -1 for r in bets) / len(bets)) if bets else None
+        under = lambda r: r.get("side") == "UNDER"
+        side_px = lambda r: r.get("under_price") if under(r) else r["price"]
+        bets = [r for r in rs if r["bet"] == "yes" and num(r.get("bet_price") or side_px(r))]
+        bp = lambda r: float(r.get("bet_price") or side_px(r))   # matched price when the app placed it
+        won = lambda r: r["result"] == ("under" if under(r) else "over")
+        pnl = (sum(((bp(r) - 1) * (1 - model.COMMISSION)) if won(r) else -1 for r in bets) / len(bets)) if bets else None
         h.append(f"<tr><td>{name}</td><td>{n}</td><td>{hit*100:.1f}%</td><td>{se*100:.1f}</td><td>{model_p*100:.1f}%</td>"
                  f"<td>{'' if price_p is None else f'{price_p*100:.1f}%'}</td>"
                  f"<td>{'' if pnl is None else f'{pnl*100:+.1f}% ({len(bets)} bets)'}</td></tr>")
 
     line("All", rows)
+    line("Value OVER", [r for r in rows if r.get("side") == "OVER"])
+    line("Value UNDER", [r for r in rows if r.get("side") == "UNDER"])
+    line("No value", [r for r in rows if not r.get("side")])
     for t in ("1", "2", "3"):
         line(f"Tempo {t}", [r for r in rows if r["tempo"] == t])
     line("Tempo not picked", [r for r in rows if r["tempo"] == ""])
