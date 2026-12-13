@@ -75,7 +75,12 @@ def _load_bets():
 
 def bets():
     with _lock:
-        return [dict(r) for r in BETS_BY_MID.values()]
+        out = [dict(r) for r in BETS_BY_MID.values()]
+    for r in out:
+        lv = LIVE.get(r["mid"])
+        if lv:
+            r.update(live_score=lv.get("score"), live_status=lv.get("status"), live_phase=lv.get("phase"))
+    return out
 
 
 # ---------------------------------------------------------------- helpers
@@ -135,6 +140,32 @@ def _target(bb, bl, floor, frac):
     return max(betfair_api.round_to_tick(hi - frac * (hi - lo), "up"), lo)
 
 
+def _ticks_apart(bb, bl):
+    if not bb or not bl or bl <= bb:
+        return 0
+    n, p = 0, bl
+    while p > bb and n < 50:
+        p = betfair_api.tick_down(p)
+        n += 1
+    return n
+
+
+def _book(markets):
+    """Over and Under best prices plus the Under runner's 3-level ladder (for the dashboard card)."""
+    mkid, over_sel = markets[MKT]
+    _, under_sel = markets[MKT + "_U"]
+    b = (betfair_api.list_market_book([mkid], ["EX_BEST_OFFERS"]) or [{}])[0]
+    out = {"total": round(b.get("totalMatched") or 0), "status": b.get("status")}
+    for key, sel in ((MKT, over_sel), (MKT + "_U", under_sel)):
+        r = next((x for x in b.get("runners", []) if x["selectionId"] == sel), {})
+        ex = r.get("ex", {})
+        backs = [(o["price"], round(o["size"])) for o in (ex.get("availableToBack") or [])][:3]
+        lays = [(o["price"], round(o["size"])) for o in (ex.get("availableToLay") or [])][:3]
+        out[key] = {"back": backs[0][0] if backs else None, "lay": lays[0][0] if lays else None,
+                    "status": b.get("status"), "ltp": r.get("lastPriceTraded"), "backs": backs, "lays": lays}
+    return out
+
+
 def _today_count():
     today = date.today().isoformat()
     return sum(1 for r in BETS_BY_MID.values() if r.get("date") == today and r.get("decision") == "BET")
@@ -190,7 +221,7 @@ def _worker(row, markets):
             if second_half and m2 is not None and m2 > CFG["cancel_minute"]:
                 return stop("cancelled", f"past minute {CFG['cancel_minute']} of the 2nd half")
 
-            px = bf_live.prices(markets)
+            px = _book(markets)
             un, ov = px.get(MKT + "_U") or {}, px.get(MKT) or {}
             if un.get("status") and un["status"] != "OPEN":
                 if un["status"] == "CLOSED":
@@ -203,7 +234,10 @@ def _worker(row, markets):
             if second_half and (not bb or bb < floor):
                 return stop("cancelled", f"2nd half started, best back {bb} below our minimum {floor}")
             with _lock:
-                row.update(best_back=bb, best_lay=bl, over_now=ov.get("back"))
+                row.update(best_back=bb, best_lay=bl, over_now=ov.get("back"), backs=un.get("backs"), lays=un.get("lays"),
+                           ltp=un.get("ltp"), total_matched=px.get("total"), spread=_ticks_apart(bb, bl),
+                           live_score=score, live_status=status, live_phase=phase, ramp=round(frac, 2),
+                           updated=datetime.now().strftime("%H:%M:%S"))
 
             if dry:
                 if price and bb and bb >= price:
@@ -382,20 +416,20 @@ def _loop():
         time.sleep(wait)
 
 
-# ---------------------------------------------------------------- today's fixtures: live Over 2.5 chance
+# ---------------------------------------------------------------- today's fixtures: live Over 3.5 chance (the bot's market)
 O25 = {}          # mid -> {"market": (market_id, over_sel), "p": chance 0-1, "back", "lay", "status"}
 _o25_cat = {"t": 0}
 
 
 def _o25_map(ms):
-    """Match today's Flashscore fixtures to Betfair Over/Under 2.5 markets with ONE catalogue call."""
+    """Match today's Flashscore fixtures to Betfair Over/Under 3.5 markets with ONE catalogue call."""
     from datetime import timedelta, timezone
     need = [m for m in ms if m["mid"] not in O25]
     if not need and time.time() - _o25_cat["t"] < 1800:
         return
     now = datetime.now(timezone.utc)
     cat = betfair_api.list_market_catalogue(
-        {"eventTypeIds": ["1"], "marketCountries": ["GB"], "marketTypeCodes": ["OVER_UNDER_25"],
+        {"eventTypeIds": ["1"], "marketCountries": ["GB"], "marketTypeCodes": ["OVER_UNDER_35"],
          "marketStartTime": {"from": (now - timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                              "to": (now + timedelta(hours=14)).strftime("%Y-%m-%dT%H:%M:%SZ")}},
         ["EVENT", "RUNNER_DESCRIPTION"], max_results=500)
@@ -411,7 +445,7 @@ def _o25_map(ms):
             if min(sh, sa) >= 0.6 and sh + sa > sc:
                 best, sc = c, sh + sa
         if best and sc >= 1.4:
-            sel = next((r["selectionId"] for r in best.get("runners", []) if r.get("runnerName") == "Over 2.5 Goals"), None)
+            sel = next((r["selectionId"] for r in best.get("runners", []) if r.get("runnerName") == "Over 3.5 Goals"), None)
             if sel:
                 O25[m["mid"]] = {"market": (best["marketId"], sel), "p": None}
 

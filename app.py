@@ -705,6 +705,42 @@ def results():
 
 
 HT20_BODY = """
+<style>
+.ogrid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.oc{--side:var(--accent);--side-rgb:var(--accent-rgb);background:var(--card);border:1px solid var(--border-subtle);border-left:3px solid var(--side);border-radius:10px;overflow:hidden}
+.oc-head{display:flex;align-items:center;gap:10px;padding:14px 18px;background:linear-gradient(90deg,rgba(var(--side-rgb),.10),transparent 62%)}
+.oc-badge{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.12em;padding:3px 8px;border-radius:4px;color:var(--side);border:1px solid var(--side);background:rgba(var(--side-rgb),.09)}
+.oc-who{font-size:16px;font-weight:600;letter-spacing:-.01em}.oc-vs{color:var(--muted);font-size:13px}
+.oc-tto{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.oc-stats{display:flex;gap:30px;padding:4px 18px 16px;align-items:flex-start;flex-wrap:wrap}
+.oc-lab{color:var(--muted);font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+.oc-stat{font-family:var(--mono);font-size:26px;font-weight:500;line-height:1.15;margin-top:2px}
+.oc-stat.side{color:var(--side)}.oc-stat.mut{color:var(--muted);font-size:22px}
+.oc-sub{color:var(--muted);font-size:11px}
+.oc-pill{font-family:var(--mono);font-size:10px;letter-spacing:.1em;padding:3px 9px;border-radius:20px;border:1px solid currentColor;white-space:nowrap;vertical-align:middle}
+.oc-pill.matched{color:var(--side);background:rgba(var(--side-rgb),.12);font-weight:600}.oc-pill.part{color:var(--side)}
+.oc-pill.resting{color:var(--neutral)}.oc-pill.none{color:var(--loss)}
+.oc-bar{height:3px;border-radius:2px;background:var(--hover);margin-top:9px;width:110px;overflow:hidden}.oc-bar i{display:block;height:100%;background:var(--side)}
+.oc-rows{padding:0 18px 6px;border-top:1px solid var(--border-subtle)}
+.oc-row{display:flex;align-items:baseline;gap:14px;padding:10px 0;border-bottom:1px solid var(--border-subtle)}.oc-row:last-child{border-bottom:0}
+.oc-k{width:82px;flex:none;color:var(--dim);font-size:11px;letter-spacing:.06em}.oc-v{font-family:var(--mono);font-size:14px}
+.oc-sep{color:var(--dim);margin:0 4px}
+.oc-bookhead{font-size:11.5px;color:var(--muted);margin-bottom:7px}.oc-bookhead b{font-family:var(--mono);font-size:13px;color:var(--text);font-weight:500}
+.oc-ladder{display:flex;flex-direction:column;gap:2px}
+.oc-lrow{display:grid;grid-template-columns:1fr 52px 52px 1fr;align-items:center;gap:4px}
+.oc-lcell{position:relative;height:17px;display:flex;align-items:center}
+.oc-lcell span{position:relative;font-family:var(--mono);font-size:10.5px;color:var(--muted);padding:0 5px}
+.oc-lcell i{position:absolute;top:1px;bottom:1px;border-radius:2px}
+.oc-lcell.back{justify-content:flex-end}.oc-lcell.back i{right:0;background:rgba(var(--accent-rgb),.16)}
+.oc-lcell.lay i{left:0;background:rgba(255,95,158,.16)}
+.oc-lpx{font-family:var(--mono);font-size:12px;text-align:center;padding:1px 0;border-radius:3px}
+.oc-lpx.back{color:var(--accent);background:rgba(var(--accent-rgb),.07)}.oc-lpx.lay{color:var(--lay);background:rgba(255,95,158,.07)}
+.oc-lpx.mine{outline:1px solid currentColor;font-weight:600}
+.oc-note{color:var(--muted);font-size:11.5px;margin-top:3px}
+.oc-foot{display:flex;align-items:center;gap:8px;padding:9px 18px;background:rgba(255,255,255,.015);border-top:1px solid var(--border-subtle);font-family:var(--mono);font-size:11px;color:var(--dim)}
+.oc-dot{width:7px;height:7px;border-radius:50%;background:var(--win)}.oc-dot.done{background:var(--muted)}
+@media(max-width:900px){.ogrid{grid-template-columns:1fr}}
+</style>
 <h2 style="margin-top:6px">Today</h2><div class="card" id="b_fix"></div>
 <div class="tiles">
  <div class="tile"><div class="k">Bot</div><div class="v" id="b_mode">-</div><div class="s" id="b_poll"></div></div>
@@ -714,7 +750,7 @@ HT20_BODY = """
 </div>
 <div class="muted" id="b_rule"></div>
 <div class="warn" id="b_err"></div>
-<h2>Working orders</h2><div class="card" id="b_orders"></div>
+<h2>Working orders</h2><div id="b_orders"></div>
 <h2>Watching</h2><div class="card" id="b_watch"></div>
 <h2>Results</h2><div class="card" id="b_results"></div>
 <script>
@@ -723,13 +759,46 @@ const f2=x=>(x===''||x==null)?'-':(+x).toFixed(2);
 const money=x=>(x<0?'-':'')+'£'+Math.abs(x).toFixed(2);
 function table(head, rows){ if(!rows.length) return '<span class="muted">None</span>';
   return '<table><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>'; }
+
+function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function ladder(b){
+  const bk=b.backs||[], ly=b.lays||[]; if(!bk.length&&!ly.length) return '<div class="oc-note">no prices on offer</div>';
+  const big=Math.max(1,...bk.map(x=>x[1]),...ly.map(x=>x[1])), ours=+b.price, rows=[];
+  for(let i=0;i<Math.max(bk.length,ly.length);i++){ const B=bk[i]||[null,0], L=ly[i]||[null,0];
+    rows.push('<div class="oc-lrow"><div class="oc-lcell back">'+(B[0]?'<i style="width:'+(B[1]/big*100).toFixed(0)+'%"></i><span>£'+B[1].toLocaleString()+'</span>':'')+'</div>'+
+      '<div class="oc-lpx back'+(B[0]&&B[0]===ours?' mine':'')+'">'+(B[0]||'')+'</div><div class="oc-lpx lay'+(L[0]&&L[0]===ours?' mine':'')+'">'+(L[0]||'')+'</div>'+
+      '<div class="oc-lcell lay">'+(L[0]?'<i style="width:'+(L[1]/big*100).toFixed(0)+'%"></i><span>£'+L[1].toLocaleString()+'</span>':'')+'</div></div>'); }
+  return '<div class="oc-ladder">'+rows.join('')+'</div>';
+}
+function card(b){
+  const stake=+(b.stake||1), m=+(b.matched||0), avg=+(b.avg_price||0), px=avg||+(b.price||0);
+  const working=['offering','taking','starting'].includes(b.status);
+  const lab=m>=stake-0.01?['MATCHED','matched']:(m>0.009?['PART MATCHED','part']:(working?['UNMATCHED','resting']:['NO ORDER','none']));
+  const win=m>0.009?m*(avg-1):stake*((+b.price||1)-1);
+  const ph=b.live_phase, st=ph==='half_time'?'half-time':(ph==='live'?(b.live_status+"' 2nd half"):(ph==='finished'?'full time':(b.live_status||'')));
+  const plan=(m>=stake-0.01)?'position on: nothing left to work, waiting for the result':b.status==='taking'?'restart: taking the best back (min '+(+d0.cfg.under_min).toFixed(2)+')':(b.status==='offering'?'break: offering inside the spread, stepping to best back ('+Math.round((+b.ramp||0)*100)+'% of the way)':(b.note||b.status));
+  const spr=+b.spread||0;
+  return '<div class="oc"><div class="oc-head"><span class="oc-badge">BACK</span><span class="oc-who">Under 3.5</span>'+
+    '<span class="oc-vs">'+esc(b.match)+' · '+esc(b.league)+'</span><span class="oc-tto">'+esc(b.live_score||b.ht_score)+' · '+esc(st)+'</span></div>'+
+    '<div class="oc-stats"><div><div class="oc-lab">Over 3.5 at HT</div><div class="oc-stat mut">'+f2(b.over_back)+'</div><div class="oc-sub">rule needs under '+(+d0.cfg.over_max).toFixed(2)+'</div></div>'+
+    '<div><div class="oc-lab">Your price</div><div class="oc-stat side">'+(px?px.toFixed(2):'-')+'</div></div>'+
+    '<div><div class="oc-lab">Stake</div><div class="oc-stat">£'+stake.toFixed(2)+'</div><div class="oc-sub">wins £'+win.toFixed(2)+'</div></div>'+
+    '<div><div class="oc-lab">Status</div><div class="oc-stat"><span class="oc-pill '+lab[1]+'">'+lab[0]+'</span></div>'+
+    '<div class="oc-bar"><i style="width:'+Math.min(100,m/stake*100).toFixed(0)+'%"></i></div><div class="oc-sub">£'+m.toFixed(2)+' of £'+stake.toFixed(2)+' matched</div></div></div>'+
+    '<div class="oc-rows">'+
+    (working?'<div class="oc-row"><span class="oc-k">Book</span><span class="oc-v" style="flex:1"><div class="oc-bookhead">last traded <b>'+(b.ltp||'-')+'</b><span class="oc-sep">|</span>'+spr+' tick'+(spr===1?'':'s')+' apart<span class="oc-sep">|</span>£'+(+b.total_matched||0).toLocaleString()+' matched in this market</div>'+ladder(b)+'</span></div>':'')+
+    (m>0.009?'<div class="oc-row"><span class="oc-k">Matched</span><span class="oc-v">£'+m.toFixed(2)+' @ '+avg.toFixed(2)+'</span></div>':'')+
+    '<div class="oc-row"><span class="oc-k">Plan</span><span class="oc-v" style="font-family:var(--font);font-size:13px">'+esc(plan)+'<div class="oc-note">wins with 0 or 1 more goal · cancels on a goal before matching</div></span></div></div>'+
+    '<div class="oc-foot"><span class="oc-dot'+(working?'':' done')+'"></span>'+(working?'bot working the order · updated '+esc(b.updated||'-'):'matched · waiting for full time')+(b.bet_id?' · bet '+esc(b.bet_id):'')+'</div></div>';
+}
+let d0={cfg:{}};
 async function tick(){
   let d; try{ d=await (await fetch('/ht20/state')).json(); }catch(e){ $('b_err').textContent='App not responding'; return; }
-  const s=d.state, c=d.cfg;
+  d0=d; const s=d.state, c=d.cfg;
   const ord2={live:0,half_time:0,not_started:1,finished:2,off:3};
   const fx=[...d.fixtures].sort((a,b)=>(ord2[a.phase]??4)-(ord2[b.phase]??4));
   $('b_fix').innerHTML=fx.length?'<table>'+fx.map(m=>{
-    const hit=m.goals!=null&&m.goals>=3, fin=m.phase==='finished';
+    const hit=m.goals!=null&&m.goals>=4, fin=m.phase==='finished';
     const pct=hit?100:(m.o25_p!=null?Math.round(m.o25_p*100):null);
     const col=hit?'var(--win)':(fin?'var(--loss)':'var(--accent)');
     const lab=hit?'HIT':(fin?'MISSED':(pct==null?'no price':pct+'%'));
@@ -738,16 +807,15 @@ async function tick(){
       '<div style="width:'+(fin&&!hit?100:(pct||0))+'%;height:100%;background:'+col+';opacity:'+(hit||fin?0.85:0.55)+'"></div>'+
       '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text)">'+lab+'</div></div>';
     return '<tr><td>'+m.league+'</td><td>'+m.home+' v '+m.away+'</td><td>'+st+'</td><td style="font-family:var(--mono)">'+(m.score||'-')+'</td><td style="width:40%">'+bar+'</td></tr>';
-  }).join('')+'</table><div class="muted" style="margin-top:6px">Bar = Betfair chance of Over 2.5 goals in the match (mid of back and lay), refreshed every 30s in play. HIT once 3 goals are in.</div>':'<span class="muted">No fixtures today in the four leagues (or first scan still running)</span>';
+  }).join('')+'</table><div class="muted" style="margin-top:6px">Bar = Betfair chance of Over 3.5 goals in the match (mid of back and lay), refreshed every 30s in play. HIT once 4 goals are in.</div>':'<span class="muted">No fixtures today in the four leagues (or first scan still running)</span>';
   $('b_mode').textContent=s.running?s.mode:'OFF'; $('b_mode').className='v '+(s.running?(s.mode==='LIVE'?'bet':'wait'):'nobet');
   $('b_poll').textContent=s.last_poll?('last scan '+s.last_poll+' · next '+(s.next_poll||'-')):'starting...';
   $('b_bal').textContent=s.balance==null?'-':money(s.balance);
   $('b_today').textContent=s.today_bets; $('b_cap').textContent='cap '+c.max_bets_per_day+' · stake £'+(+c.stake).toFixed(2);
   $('b_rule').textContent='Rule: 2-0 at half-time and Over 3.5 below '+f2(c.over_max)+' → back Under 3.5. Offer inside the spread during the break, ramp to best back, take at the restart if still '+f2(c.under_min)+' or better. Cancel on a goal.';
   $('b_err').textContent=s.error||'';
-  const working=d.bets.filter(b=>['offering','taking','starting'].includes(b.status));
-  $('b_orders').innerHTML=table(['Match','League','Status','Our price','Best back','Best lay','Over 3.5 now','Matched','Note'],
-    working.map(b=>[b.match,b.league,'<span class="offer">'+b.status+'</span>',f2(b.price),f2(b.best_back),f2(b.best_lay),f2(b.over_now),'£'+f2(b.matched||0),b.note||'']));
+  const working=d.bets.filter(b=>['offering','taking','starting'].includes(b.status)||(b.decision==='BET'&&+b.matched>0&&!b.result));
+  $('b_orders').innerHTML=working.length?'<div class="ogrid">'+working.map(card).join('')+'</div>':'<div class="card"><span class="muted">None</span></div>';
   const order={half_time:0,live:1,not_started:2,finished:3,off:4};
   const ms=[...s.matches].sort((a,b)=>(order[a.phase]??5)-(order[b.phase]??5));
   $('b_watch').innerHTML=table(['League','Match','Status','Score','Note'],ms.map(m=>{
