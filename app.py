@@ -423,7 +423,7 @@ th{color:var(--muted);font-weight:600}
 .tag{font-size:11px;font-weight:700;letter-spacing:.05em;padding:3px 8px;border-radius:4px;background:var(--border-subtle);color:var(--muted)}
 .tag.live{background:var(--loss);color:#fff}
 </style></head><body>
-<div class="brand"><span class="logo">25Ten <span>Delta</span></span><span class="subtitle">Half-time: 2+ more goals</span></div>
+<div class="brand"><span class="logo">25Ten <span>Delta</span></span><span class="subtitle">{{ subtitle or "Half-time: 2+ more goals" }}</span></div>
 <div class="nav"><a href="/">Live</a> · <a href="/summary">Summary</a> · <a href="/ht20">2-0 bot</a></div>
 {{ body|safe }}
 </body></html>"""
@@ -743,25 +743,67 @@ HT20_BODY = """
 /* 2-0 bot page: teal is the positive colour here (LIVE, matched, won, profit); lay stays Betfair pink */
 .bet{color:var(--accent)} .oc-dot{background:var(--accent)} .oc-dot.done{background:var(--muted)}
 </style>
-<h2 style="margin-top:6px">Today</h2><div class="card" id="b_fix"></div>
-<div class="tiles">
- <div class="tile"><div class="k">Bot</div><div class="v" id="b_mode">-</div><div class="s" id="b_poll"></div></div>
- <div class="tile"><div class="k">Balance</div><div class="v" id="b_bal">-</div><div class="s">available to bet</div></div>
- <div class="tile"><div class="k">Bets today</div><div class="v" id="b_today">-</div><div class="s" id="b_cap"></div></div>
- <div class="tile"><div class="k">Profit / loss</div><div class="v" id="b_pnl">-</div><div class="s" id="b_roi"></div></div>
+<style>
+.sb{display:grid;grid-template-columns:1.3fr repeat(4,1fr) 1.2fr;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:8px 0 6px}
+.sb>div{padding:14px 18px;border-right:1px solid var(--border-subtle)}.sb>div:last-child{border-right:0}
+.sb-l{color:var(--muted);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
+.sb-v{font-family:var(--mono);font-size:22px;font-weight:500;margin-top:4px;line-height:1.2}
+.sb-s{color:var(--muted);font-size:11px;margin-top:3px}
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:middle;box-shadow:0 0 0 0 rgba(var(--accent-rgb),.6);animation:pulse 1.8s infinite}
+.live-dot.off{background:var(--loss);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),.55)}70%{box-shadow:0 0 0 8px rgba(var(--accent-rgb),0)}100%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),0)}}
+.rule{color:var(--muted);font-size:12px;margin:8px 2px 0}.rule b{color:var(--text);font-weight:600}
+.sh{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin:30px 0 10px}
+.sh::after{content:'';flex:1;height:1px;background:var(--border-subtle)}
+.cnt{font-family:var(--mono);font-size:10.5px;color:var(--accent);background:rgba(var(--accent-rgb),.08);border:1px solid rgba(var(--accent-rgb),.3);border-radius:10px;padding:1px 8px;letter-spacing:0}
+.board{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.grp{padding:9px 18px 7px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);background:rgba(255,255,255,.015);border-bottom:1px solid var(--border-subtle)}
+.fx{display:grid;grid-template-columns:118px 64px 1fr 72px 1fr 1.25fr 190px;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid var(--border-subtle);border-left:3px solid transparent}
+.fx:last-child{border-bottom:0}.fx:hover{background:var(--hover)}
+.fx.hl{border-left-color:var(--accent);background:linear-gradient(90deg,rgba(var(--accent-rgb),.07),transparent 55%)}
+.lg{font-size:10.5px;letter-spacing:.06em;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:2px 7px;white-space:nowrap;justify-self:start}
+.st{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.st.live{color:var(--loss)}.st.live i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--loss);margin-right:6px;vertical-align:middle;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.st.ht{color:var(--neutral);font-weight:600}
+.tm{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tm.h{text-align:right}
+.sc{font-family:var(--mono);font-size:17px;font-weight:600;text-align:center;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 0;letter-spacing:.04em}
+.sc.ns{color:var(--dim);font-size:13px;font-weight:400}
+.pb{display:flex;align-items:center;gap:10px}
+.pt{flex:1;height:6px;border-radius:3px;background:var(--bg);border:1px solid var(--border-subtle);overflow:hidden}
+.pt i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,rgba(var(--accent-rgb),.35),var(--accent))}
+.pv{font-family:var(--mono);font-size:12.5px;width:40px;text-align:right;color:var(--text)}
+.chip{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.1em;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.chip.hit{color:var(--bg);background:var(--accent)}.chip.miss{color:var(--loss);border:1px solid rgba(248,81,73,.5)}
+.bn{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bn.on{color:var(--accent)}.bn.wt{color:var(--neutral)}
+.empty{border:1px dashed var(--border);border-radius:10px;padding:22px;text-align:center;color:var(--muted);font-size:13px}
+.rt{width:100%;border-collapse:collapse;font-size:13px}
+.rt th{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600;text-align:left;padding:10px 12px;border-bottom:1px solid var(--border)}
+.rt td{padding:10px 12px;border-bottom:1px solid var(--border-subtle);white-space:nowrap}.rt th{white-space:nowrap}.rt td.wrap{white-space:normal;width:30%}.rt tr:last-child td{border-bottom:0}.rt tr:hover td{background:var(--hover)}
+.rt .n{font-family:var(--mono);text-align:right}.rt th.n{text-align:right}
+.rp{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.1em;padding:2px 8px;border-radius:20px;border:1px solid currentColor}
+.rp.w{color:var(--accent);background:rgba(var(--accent-rgb),.1)}.rp.l{color:var(--loss)}.rp.s{color:var(--dim)}.rp.p{color:var(--neutral)}
+.pos{color:var(--accent)}.neg{color:var(--loss)}
+@media(max-width:1000px){.sb{grid-template-columns:1fr 1fr 1fr}.fx{grid-template-columns:90px 54px 1fr 64px 1fr;}.fx .pb,.fx .bn{grid-column:span 5}}
+</style>
+<div class="sb">
+ <div><div class="sb-l">2-0 bot</div><div class="sb-v"><span class="live-dot" id="s_dot"></span><span id="s_mode">-</span></div><div class="sb-s" id="s_poll">starting...</div></div>
+ <div><div class="sb-l">Balance</div><div class="sb-v" id="s_bal">-</div><div class="sb-s">available to bet</div></div>
+ <div><div class="sb-l">Bets today</div><div class="sb-v" id="s_today">-</div><div class="sb-s" id="s_cap"></div></div>
+ <div><div class="sb-l">Profit / loss</div><div class="sb-v" id="s_pnl">-</div><div class="sb-s" id="s_settled"></div></div>
+ <div><div class="sb-l">ROI</div><div class="sb-v" id="s_roi">-</div><div class="sb-s" id="s_won"></div></div>
+ <div><div class="sb-l">Working</div><div class="sb-v" id="s_work">0</div><div class="sb-s" id="s_worksub">no orders on the exchange</div></div>
 </div>
-<div class="muted" id="b_rule"></div>
-<div class="warn" id="b_err"></div>
-<h2>Working orders</h2><div id="b_orders"></div>
-<h2>Watching</h2><div class="card" id="b_watch"></div>
-<h2>Results</h2><div class="card" id="b_results"></div>
+<div class="rule" id="s_rule"></div>
+<div class="warn" id="s_err" style="margin-top:6px"></div>
+<div class="sh">Working orders <span class="cnt" id="c_orders">0</span></div><div id="b_orders"></div>
+<div class="sh">Today <span class="cnt" id="c_fix">0</span></div><div id="b_fix"></div>
+<div class="sh">Results <span class="cnt" id="c_res">0</span></div><div id="b_results"></div>
 <script>
 const $=id=>document.getElementById(id);
 const f2=x=>(x===''||x==null)?'-':(+x).toFixed(2);
 const money=x=>(x<0?'-':'')+'£'+Math.abs(x).toFixed(2);
-function table(head, rows){ if(!rows.length) return '<span class="muted">None</span>';
-  return '<table><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>'; }
-
+const LG={E0:'Premier League',E1:'Championship',E2:'League One',E3:'League Two'};
 function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function ladder(b){
   const bk=b.backs||[], ly=b.lays||[]; if(!bk.length&&!ly.length) return '<div class="oc-note">no prices on offer</div>';
@@ -794,47 +836,57 @@ function card(b){
     '<div class="oc-foot"><span class="oc-dot'+(working?'':' done')+'"></span>'+(working?'bot working the order · updated '+esc(b.updated||'-'):'matched · waiting for full time')+(b.bet_id?' · bet '+esc(b.bet_id):'')+'</div></div>';
 }
 let d0={cfg:{}};
+function fxRow(m,bets){
+  const two=/^(2-0|0-2)$/.test(m.score), b=bets.find(x=>x.mid===m.mid), fin=m.phase==='finished';
+  const hit=m.goals!=null&&m.goals>=4, pct=m.o25_p!=null?Math.round(m.o25_p*100):null;
+  const st=m.phase==='half_time'?'<span class="st ht">HT</span>':(m.phase==='live'?'<span class="st live"><i></i>'+m.status+"'</span>":(fin?'<span class="st">FT</span>':'<span class="st">'+esc(m.status)+'</span>'));
+  const [h,a]=(m.score||'').split('-');
+  const sc=m.score?'<div class="sc">'+h+' - '+a+'</div>':'<div class="sc ns">v</div>';
+  let pb; if(hit) pb='<div class="pb"><span class="chip hit">HIT · OVER 3.5</span></div>';
+  else if(fin) pb='<div class="pb"><span class="chip miss">MISSED</span></div>';
+  else pb='<div class="pb"><div class="pt"><i style="width:'+(pct||0)+'%"></i></div><span class="pv">'+(pct==null?'-':pct+'%')+'</span></div>';
+  let note='', cls='bn';
+  if(b){ if(b.decision==='BET'){ note='● bet · '+b.status; cls+=' on'; } else { note='skipped · '+b.note; } }
+  else if(m.phase==='half_time'&&two){ note='2-0 at half-time · checking'; cls+=' wt'; }
+  else if(m.phase==='live'&&two){ note='2-0 · waiting for half-time'; cls+=' wt'; }
+  return '<div class="fx'+(two&&!fin?' hl':'')+'"><span class="lg">'+(LG[m.league]||m.league)+'</span>'+st+
+    '<span class="tm h">'+esc(m.home)+'</span>'+sc+'<span class="tm">'+esc(m.away)+'</span>'+pb+'<span class="'+cls+'" title="'+esc(note)+'">'+esc(note)+'</span></div>';
+}
 async function tick(){
-  let d; try{ d=await (await fetch('/ht20/state')).json(); }catch(e){ $('b_err').textContent='App not responding'; return; }
+  let d; try{ d=await (await fetch('/ht20/state')).json(); }catch(e){ $('s_err').textContent='App not responding'; return; }
   d0=d; const s=d.state, c=d.cfg;
-  const ord2={live:0,half_time:0,not_started:1,finished:2,off:3};
-  const fx=[...d.fixtures].sort((a,b)=>(ord2[a.phase]??4)-(ord2[b.phase]??4));
-  $('b_fix').innerHTML=fx.length?'<table>'+fx.map(m=>{
-    const hit=m.goals!=null&&m.goals>=4, fin=m.phase==='finished';
-    const pct=hit?100:(m.o25_p!=null?Math.round(m.o25_p*100):null);
-    const col=hit?'var(--accent)':(fin?'var(--loss)':'var(--accent)');
-    const lab=hit?'HIT':(fin?'MISSED':(pct==null?'no price':pct+'%'));
-    const st=m.phase==='half_time'?'<span class="tag live">HT</span>':(m.phase==='live'?'<span class="tag live">'+m.status+"'</span>":(fin?'<span class="tag">FT</span>':m.status));
-    const bar='<div style="position:relative;height:18px;background:var(--bg);border:1px solid var(--border);border-radius:9px;overflow:hidden;min-width:220px">'+
-      '<div style="width:'+(fin&&!hit?100:(pct||0))+'%;height:100%;background:'+(hit?col:'linear-gradient(90deg,rgba(var(--accent-rgb),.25),rgba(var(--accent-rgb),.6))')+(fin&&!hit?';background:rgba(248,81,73,.35)':'')+'"></div>'+
-      '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:var(--mono);color:'+(hit?'var(--bg)':'var(--text)')+'">'+lab+'</div></div>';
-    return '<tr><td>'+m.league+'</td><td>'+m.home+' v '+m.away+'</td><td>'+st+'</td><td style="font-family:var(--mono)">'+(m.score||'-')+'</td><td style="width:40%">'+bar+'</td></tr>';
-  }).join('')+'</table><div class="muted" style="margin-top:6px">Bar = Betfair chance of Over 3.5 goals in the match (mid of back and lay), refreshed every 30s in play. HIT once 4 goals are in.</div>':'<span class="muted">No fixtures today in the four leagues (or first scan still running)</span>';
-  $('b_mode').textContent=s.running?s.mode:'OFF'; $('b_mode').className='v '+(s.running?(s.mode==='LIVE'?'bet':'wait'):'nobet');
-  $('b_poll').textContent=s.last_poll?('last scan '+s.last_poll+' · next '+(s.next_poll||'-')):'starting...';
-  $('b_bal').textContent=s.balance==null?'-':money(s.balance);
-  $('b_today').textContent=s.today_bets; $('b_cap').textContent='cap '+c.max_bets_per_day+' · stake £'+(+c.stake).toFixed(2);
-  $('b_rule').textContent='Rule: 2-0 at half-time and Over 3.5 below '+f2(c.over_max)+' → back Under 3.5. Offer inside the spread during the break, ramp to best back, take at the restart if still '+f2(c.under_min)+' or better. Cancel on a goal.';
-  $('b_err').textContent=s.error||'';
+  $('s_mode').textContent=s.running?s.mode:'OFF'; $('s_dot').className='live-dot'+(s.running&&s.mode==='LIVE'?'':' off');
+  $('s_poll').textContent=s.last_poll?('scanned '+s.last_poll+' · next '+(s.next_poll||'-')):'first scan running...';
+  $('s_bal').textContent=s.balance==null?'-':money(s.balance);
+  $('s_today').textContent=s.today_bets+' / '+c.max_bets_per_day; $('s_cap').textContent='flat £'+(+c.stake).toFixed(2)+' a bet';
+  $('s_rule').innerHTML='<b>Rule</b> · 2-0 at half-time and Over 3.5 under '+f2(c.over_max)+' → back Under 3.5 · offer inside the spread during the break, take the best back at the restart if '+f2(c.under_min)+' or better · cancel on a goal';
+  $('s_err').textContent=s.error||'';
   const working=d.bets.filter(b=>['offering','taking','starting'].includes(b.status)||(b.decision==='BET'&&+b.matched>0&&!b.result));
-  $('b_orders').innerHTML=working.length?'<div class="ogrid">'+working.map(card).join('')+'</div>':'<div class="card"><span class="muted">None</span></div>';
-  const order={half_time:0,live:1,not_started:2,finished:3,off:4};
-  const ms=[...s.matches].sort((a,b)=>(order[a.phase]??5)-(order[b.phase]??5));
-  $('b_watch').innerHTML=table(['League','Match','Status','Score','Note'],ms.map(m=>{
-    const two=/^(2-0|0-2)$/.test(m.score), b=d.bets.find(x=>x.mid===m.mid);
-    let note=''; if(b) note=b.decision==='BET'?'<span class="bet">bet: '+b.status+'</span>':'<span class="muted">skipped: '+b.note+'</span>';
-    else if(m.phase==='half_time'&&two) note='<span class="warn">2-0 at half-time: checking</span>';
-    else if(m.phase==='live'&&two) note='<span class="muted">2-0 now, waiting for half-time</span>';
-    const st=m.phase==='half_time'?'<span class="tag live">HT</span>':(m.phase==='live'?'<span class="tag live">'+m.status+"'</span>":m.status);
-    return [m.league,m.home+' v '+m.away,st,m.score||'-',note]; }));
+  const live=d.bets.filter(b=>['offering','taking','starting'].includes(b.status));
+  $('s_work').textContent=working.length; $('s_worksub').textContent=live.length?(live.length+' on the exchange now'):(working.length?'matched, waiting for full time':'no orders on the exchange');
+  $('c_orders').textContent=working.length;
+  $('b_orders').innerHTML=working.length?'<div class="ogrid">'+working.map(card).join('')+'</div>':'<div class="empty">No working orders. The bot places one when a match is 2-0 at half-time with Over 3.5 under '+f2(c.over_max)+'.</div>';
+  const fx=d.fixtures, grp={live:[],up:[],fin:[]};
+  fx.forEach(m=>{ (m.phase==='live'||m.phase==='half_time'?grp.live:(m.phase==='finished'?grp.fin:grp.up)).push(m); });
+  $('c_fix').textContent=fx.length;
+  const sec=(t,a)=>a.length?'<div class="grp">'+t+' · '+a.length+'</div>'+a.map(m=>fxRow(m,d.bets)).join(''):'';
+  $('b_fix').innerHTML=fx.length?'<div class="board">'+sec('In play',grp.live)+sec('Upcoming',grp.up)+sec('Finished',grp.fin)+'</div>'+
+    '<div class="rule">Bars show the Betfair chance of Over 3.5 goals in the match (mid of back and lay), refreshed every 30 seconds in play.</div>'
+    :'<div class="empty">No fixtures today in the four leagues'+(s.last_poll?'':' (first scan still running)')+'.</div>';
   const done=[...d.bets].reverse();
   let staked=0,pnl=0,n=0,w=0; done.forEach(b=>{ if(b.result&&+b.matched>0){ n++; staked+=+b.matched; pnl+=+b.pnl; if(b.result==='WON') w++; }});
-  $('b_pnl').textContent=n?money(pnl):'-'; $('b_pnl').className='v '+(n?(pnl>=0?'bet':'nobet'):'');
-  $('b_roi').textContent=n?(n+' settled · '+w+' won · ROI '+(pnl/staked*100).toFixed(1)+'%'):'no settled bets yet';
-  $('b_results').innerHTML=table(['Date','Match','League','HT','Decision','Over 3.5 at HT','Under price','Matched','FT','Result','P/L','Note'],
-    done.map(b=>[b.date,b.match,b.league,b.ht_score||'',b.decision==='BET'?'BET':'<span class="muted">skip</span>',f2(b.over_back),f2(b.avg_price),
-      +b.matched>0?'£'+f2(b.matched):'-',b.ft_score||'-',b.result?('<span class="'+(b.result==='WON'?'bet':'nobet')+'">'+b.result+'</span>'):'-',
-      b.result&&+b.matched>0?money(+b.pnl):'-',b.note||'']));
+  $('s_pnl').textContent=n?money(pnl):'-'; $('s_pnl').className='sb-v'+(n?(pnl>=0?' pos':' neg'):'');
+  $('s_settled').textContent=n?(n+' settled'):'no settled bets yet';
+  $('s_roi').textContent=n?((pnl/staked*100>=0?'+':'')+(pnl/staked*100).toFixed(1)+'%'):'-'; $('s_roi').className='sb-v'+(n?(pnl>=0?' pos':' neg'):'');
+  $('s_won').textContent=n?(w+' won · '+(n-w)+' lost'):'';
+  $('c_res').textContent=done.length;
+  $('b_results').innerHTML=done.length?'<div class="board" style="overflow-x:auto"><table class="rt"><tr><th>Date</th><th>Match</th><th>League</th><th>HT</th><th>Decision</th><th class="n">Over 3.5</th><th class="n">Price</th><th class="n">Stake</th><th>FT</th><th>Result</th><th class="n">P/L</th><th>Note</th></tr>'+
+    done.map(b=>{ const bet=b.decision==='BET', res=b.result, pl=res&&+b.matched>0?+b.pnl:null;
+      const rp=!bet?'<span class="rp s">SKIP</span>':(res?'<span class="rp '+(res==='WON'?'w':'l')+'">'+res+'</span>':'<span class="rp p">PENDING</span>');
+      return '<tr><td style="font-family:var(--mono);color:var(--muted)">'+esc(b.date)+'</td><td>'+esc(b.match)+'</td><td style="color:var(--muted)">'+(LG[b.league]||b.league)+'</td><td style="font-family:var(--mono)">'+esc(b.ht_score||'')+'</td>'+
+        '<td>'+(bet?'Under 3.5':'<span style="color:var(--dim)">Skipped</span>')+'</td><td class="n">'+f2(b.over_back)+'</td><td class="n">'+f2(b.avg_price)+'</td><td class="n">'+(+b.matched>0?'£'+f2(b.matched):'-')+'</td>'+
+        '<td style="font-family:var(--mono)">'+esc(b.ft_score||'-')+'</td><td>'+rp+'</td><td class="n '+(pl==null?'':(pl>=0?'pos':'neg'))+'">'+(pl==null?'-':money(pl))+'</td><td class="wrap" style="color:var(--muted);font-size:12px">'+esc(b.note||'')+'</td></tr>'; }).join('')+'</table></div>'
+    :'<div class="empty">No 2-0 half-times yet. Every one is listed here, bets and skips, with the result once the match ends.</div>';
 }
 tick(); setInterval(tick,5000);
 </script>"""
@@ -842,7 +894,7 @@ tick(); setInterval(tick,5000);
 
 @app.route("/ht20")
 def ht20_page():
-    return render_template_string(PAGE, body=HT20_BODY)
+    return render_template_string(PAGE, body=HT20_BODY, subtitle="2-0 half-time bot")
 
 
 @app.route("/ht20/state")
