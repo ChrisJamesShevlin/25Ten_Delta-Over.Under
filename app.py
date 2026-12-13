@@ -342,7 +342,7 @@ def calc():
     short = {"TAKE": "market at or above our minimum", "OFFER": "offer our price, wait for a layer",
              "WAIT": "until half-time"}.get(res["verdict"], (res["reasons"] or [""])[0])
     keep = ("verdict", "reasons", "p", "fair", "min_price", "check_price", "lam", "dist", "p_over05", "edge_pp", "ev_pct",
-            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor", "signals", "themes", "signals_under", "themes_under", "side", "side_price")
+            "price", "applied", "league_be", "stat_detail", "market_p", "thesis_pts", "anchor", "signals", "themes", "signals_under", "themes_under", "side", "side_price", "lean")
     return jsonify({**{k: res.get(k) for k in keep}, "short": short})
 
 
@@ -582,7 +582,8 @@ async function liveCalc(){
   $('s_min').textContent=yes?('back '+(v.side==='UNDER'?underTxt:lineTxt)+' at '+v.min_price.toFixed(2)+' or better'):(v.verdict==='WAIT'?'at half-time':'');
   $('v_p').textContent=(v.p*100).toFixed(0)+'%'; $('s_p').textContent='exp. goals '+v.lam.toFixed(2)+' rest of match';
   const wx=last&&last.weather;
-  $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
+  const leanTxt={'GOALS':'expects goals (Under bets only)','QUIET':'expects a quiet half (Over bets only)','NONE':'no clear lean (no bet)'}[v.lean]||'unknown (no Betfair price)';
+  $('why').innerHTML=(v.reasons||[]).join('; ')+'<br>Market lean: '+leanTxt+'<br>0 / 1 / 2 / 3+ goals: '+d.map(x=>(x*100).toFixed(0)+'%').join(' / ')+
     ''+
     (wx?'<br>Weather: '+wx.town+' '+wx.temp_c+'°C, rain 3h '+wx.rain_3h_mm+'mm / 24h '+wx.rain_24h_mm+'mm, wind '+wx.wind_kmh+' km/h (gusts '+wx.gust_kmh+') → '+wx.suggest+' ('+wx.why+')':'')+
     '<br>Your signals pointing to goals ('+(v.themes||[]).length+' themes): '+((v.signals||[]).join(', ')||'none')+

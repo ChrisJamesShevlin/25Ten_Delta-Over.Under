@@ -638,6 +638,12 @@
   "ratings_signal_threat": 2,
   "_signals_note": "2026-12-12 (user): nothing is a bet by itself, it needs a combination. A bet needs at least min_signals of YOUR signals pointing to goals: tempo 3 = 1, team ratings with goal threat >= ratings_signal_threat = 1, each read with mult > 1 = 1. Flashscore stats and red cards move the price but never count (the market sees them). The +min_thesis_pts rule still applies on top."
  },
+ "lean": {
+  "_note": "2026-12-13 (user, Option A): only bet AGAINST the market's lean, judged on the Over back price at half-time. Over price below goals_below = market expects goals: Under only. Over price at or above quiet_from = market expects a quiet half: Over only. In between: no bet. Backtest (n=3,065, last-traded prices, 2% commission): Over < 2.00 went over 47.8% vs 52.9% implied, back Under +10% (SE 4.7) in both seasons; middle band flips by season; >= 2.40 is fair. Cut-off picked after looking, so expect less than +10%.",
+  "enabled": true,
+  "goals_below": 2.0,
+  "quiet_from": 2.4
+ },
  "supported_states": [
   "0-0",
   "1-0",

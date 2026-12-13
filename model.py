@@ -280,6 +280,24 @@ def evaluate(league, minute, tempo, reads, price=None, pre_o25=None, red_cards=0
                 reasons.append(f"our chance is {pts:+.1f} pts vs {vs}; an Under bet needs at least -{need:.0f} pts")
             else:
                 side = "UNDER"
+    # Market lean rule (Option A): only bet against the market's lean, read off the Over back price.
+    ln = CONFIG.get("lean", {})
+    out["lean"] = None
+    if ln.get("enabled"):
+        lo, hi = ln.get("goals_below", 2.0), ln.get("quiet_from", 2.4)
+        if price and price > 1.01:
+            out["lean"] = "GOALS" if price < lo else ("QUIET" if price >= hi else "NONE")
+        if side and not reasons:
+            if out["lean"] is None:
+                reasons.append("no Betfair Over price, so the market's lean is unknown")
+            elif out["lean"] == "NONE":
+                reasons.append(f"market has no clear lean (Over {price:.2f}, between {lo:.2f} and {hi:.2f})")
+            elif out["lean"] == "GOALS" and side == "OVER":
+                reasons.append(f"market already expects goals (Over {price:.2f}, below {lo:.2f}): only an Under bet is allowed")
+            elif out["lean"] == "QUIET" and side == "UNDER":
+                reasons.append(f"market already expects a quiet half (Over {price:.2f}, {hi:.2f} or more): only an Over bet is allowed")
+            if reasons:
+                side = None
     out["side"] = side
     out["min_price_over"] = out["min_price"]
     q = 1 - p
